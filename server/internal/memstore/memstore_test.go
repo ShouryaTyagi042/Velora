@@ -29,7 +29,7 @@ func TestListSortedAndCopied(t *testing.T) {
 		media.Media{ID: "3", Title: "Gamma"},
 	)
 
-	got, err := s.List(context.Background())
+	got, err := s.List(context.Background(), media.ListFilter{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +41,7 @@ func TestListSortedAndCopied(t *testing.T) {
 	}
 
 	got[0].Title = "changed"
-	again, _ := s.List(context.Background())
+	again, _ := s.List(context.Background(), media.ListFilter{})
 	if again[0].Title != "Alpha" {
 		t.Fatal("mutating the returned slice changed the store")
 	}

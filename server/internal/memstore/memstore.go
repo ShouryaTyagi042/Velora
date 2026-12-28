@@ -27,12 +27,15 @@ func New(items ...media.Media) *Store {
 	return s
 }
 
-// List returns a new slice sorted by title (case-insensitive), then id, so callers can't
+// List returns the items matching f in a new slice sorted by title (case-insensitive), then id, so callers can't
 // mutate the store and the order is stable.
-func (s *Store) List(ctx context.Context) ([]media.Media, error) {
+func (s *Store) List(ctx context.Context, f media.ListFilter) ([]media.Media, error) {
 	s.mu.RLock()
 	out := make([]media.Media, 0, len(s.items))
 	for _, m := range s.items {
+		if f.Kind != "" && m.Kind != f.Kind {
+			continue
+		}
 		out = append(out, m)
 	}
 	s.mu.RUnlock()

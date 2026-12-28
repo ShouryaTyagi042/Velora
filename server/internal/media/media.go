@@ -14,6 +14,11 @@ const (
 	KindComic Kind = "comic" // a folder of page images
 )
 
+// Valid reports whether k is a known kind.
+func (k Kind) Valid() bool {
+	return k == KindVideo || k == KindComic
+}
+
 // Media is one item in the library. It is flat on purpose (ADR 002): kind-specific
 // metadata hangs off it as optional fields added by later milestones.
 type Media struct {

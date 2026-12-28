@@ -28,3 +28,20 @@ macOS asks to allow incoming connections the first time the binary listens — a
 ## Curriculum
 
 Engineering archive → `learning/projects/velora/00-project-setup.md` onwards.
+
+## API
+
+Every response carries `X-Request-ID`. Errors share one envelope:
+
+```json
+{"error":{"code":"validation|not_found|internal|not_implemented","message":"…"}}
+```
+
+| Method + path | Returns |
+|---|---|
+| `GET /health` | `{"status":"ok"}` |
+| `GET /api/media?kind=video\|comic` | `{"items":[Media]}` sorted by title; `400` on a bad `kind` |
+| `GET /api/media/{id}` | `Media`, or `404` |
+| `GET /api/media/{id}/thumbnail` | `501` (until M9) |
+
+`Ctrl-C` / `SIGTERM` stops accepting connections and drains in-flight requests for up to 10 s.

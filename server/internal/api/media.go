@@ -1,0 +1,39 @@
+package api
+
+import (
+	"net/http"
+
+	"github.com/ShouryaTyagi042/Velora/server/internal/media"
+)
+
+type mediaHandlers struct {
+	repo media.Repository
+}
+
+type listResponse struct {
+	Items []media.Media `json:"items"`
+}
+
+func (h *mediaHandlers) list(w http.ResponseWriter, r *http.Request) error {
+	q := r.URL.Query()
+	f := media.ListFilter{Kind: media.Kind(q.Get("kind")), Actor: q.Get("actor")}
+	if f.Kind != "" && !f.Kind.Valid() {
+		return validation("kind must be video or comic")
+	}
+	items, err := h.repo.List(r.Context(), f)
+	if err != nil {
+		return err
+	}
+	respondJSON(w, http.StatusOK, listResponse{Items: items})
+	return nil
+}
+
+func (h *mediaHandlers) get(w http.ResponseWriter, r *http.Request) error {
+	id := r.PathValue("id")
+	m, err := h.repo.Get(r.Context(), id)
+	if err != nil {
+		return err
+	}
+	respondJSON(w, http.StatusOK, m)
+	return nil
+}
