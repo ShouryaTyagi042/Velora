@@ -4,6 +4,9 @@ import (
 	"log"
 	"net/http"
 	"os"
+
+	"github.com/ShouryaTyagi042/Velora/server/internal/api"
+	"github.com/ShouryaTyagi042/Velora/server/internal/memstore"
 )
 
 func main() {
@@ -12,12 +15,9 @@ func main() {
 		addr = ":8080" // all interfaces, so the phone on the LAN can reach it
 	}
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.Write([]byte(`{"status":"ok"}`))
-	})
+	// Empty until M3's scanner fills it from disk.
+	repo := memstore.New()
 
 	log.Printf("velora-server listening on %s", addr)
-	log.Fatal(http.ListenAndServe(addr, mux))
+	log.Fatal(http.ListenAndServe(addr, api.NewHandler(repo)))
 }
