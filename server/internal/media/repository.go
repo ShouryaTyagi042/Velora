@@ -9,6 +9,7 @@ import (
 type ListFilter struct {
 	Kind  Kind   // "" = any kind
 	Actor string // "" = any actor; matches an actor name exactly, folder or manual
+	Query string // "" = no search; otherwise a case-insensitive substring of the title
 }
 
 // Repository is declared here, by its consumers, not by its implementations.

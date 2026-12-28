@@ -1,8 +1,12 @@
 import { NativeTabs } from 'expo-router/native-tabs';
 
+import { useColors } from '@/theme/theme';
+
+/** Native tab bar: Liquid Glass on iOS 26, minimises while scrolling; Material on Android. */
 export default function TabsLayout() {
+  const c = useColors();
   return (
-    <NativeTabs>
+    <NativeTabs minimizeBehavior="onScrollDown" tintColor={c.accent}>
       <NativeTabs.Trigger name="index">
         <NativeTabs.Trigger.Label>Home</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf={{ default: 'house', selected: 'house.fill' }} md="home" />
@@ -14,6 +18,10 @@ export default function TabsLayout() {
       <NativeTabs.Trigger name="comics">
         <NativeTabs.Trigger.Label>Comics</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf={{ default: 'book', selected: 'book.fill' }} md="menu_book" />
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="search" role="search">
+        <NativeTabs.Trigger.Label>Search</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf="magnifyingglass" md="search" />
       </NativeTabs.Trigger>
     </NativeTabs>
   );

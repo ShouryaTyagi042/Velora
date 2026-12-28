@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -22,6 +23,11 @@ type MediaRepo struct {
 
 func NewMediaRepo(db *sql.DB) *MediaRepo {
 	return &MediaRepo{db: db, types: pgtype.NewMap()}
+}
+
+// likeEscape makes a user's search text literal inside a LIKE pattern: "50%" finds "50%".
+func likeEscape(s string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
 }
 
 // parseID turns the wire id back into the primary key. Anything that isn't one can't exist.
@@ -97,7 +103,8 @@ func (r *MediaRepo) List(ctx context.Context, f media.ListFilter) ([]media.Media
 		  and ($2::text = '' or exists (
 		      select 1 from media_actors ma join actors a on a.id = ma.actor_id
 		      where ma.media_id = m.id and a.name = $2))
-		order by lower(m.title), m.id`, string(f.Kind), f.Actor)
+		  and ($3::text = '' or m.title ilike '%' || $3 || '%' escape '\')
+		order by lower(m.title), m.id`, string(f.Kind), f.Actor, likeEscape(f.Query))
 	if err != nil {
 		return nil, err
 	}

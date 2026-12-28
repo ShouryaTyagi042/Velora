@@ -9,7 +9,7 @@ import {
   useSimultaneousGestures,
   useTapGesture,
 } from 'react-native-gesture-handler';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
 const MAX_SCALE = 5;
@@ -46,9 +46,11 @@ function ComicPageImpl({ uri, width, height, onZoomChange, onTap, label }: Props
 
   const reset = () => {
     'worklet';
-    scale.value = withTiming(1);
-    tx.value = withTiming(0);
-    ty.value = withTiming(0);
+    // ReduceMotion.System: the reset jumps instead of animating when the user asked for less motion.
+    const cfg = { reduceMotion: ReduceMotion.System };
+    scale.value = withTiming(1, cfg);
+    tx.value = withTiming(0, cfg);
+    ty.value = withTiming(0, cfg);
     savedScale.value = 1;
     savedTx.value = 0;
     savedTy.value = 0;

@@ -8,10 +8,11 @@ import { addActor, getMedia, removeActor, type Media } from '@/api/media';
 import { ActorChip } from '@/components/ActorChip';
 import { Button } from '@/components/Button';
 import { ErrorView } from '@/components/ErrorView';
-import { Loading } from '@/components/Loading';
+import { Skeleton } from '@/components/Skeleton';
 import { Poster } from '@/components/Poster';
 import { Text } from '@/components/Text';
 import { formatBytes, formatDuration } from '@/format';
+import { haptic } from '@/haptics';
 import { getLocal, newest } from '@/progress/store';
 import { formatTime } from '@/hooks/usePlayerStatus';
 import { useAsync } from '@/hooks/useAsync';
@@ -135,8 +136,9 @@ function Details({ m: initial }: { m: Media }) {
               ? `Continue on page ${resumePage}`
               : 'Read'
         }
-        onPress={() =>
-          isVideo
+        onPress={() => {
+          haptic.impact();
+          return isVideo
             ? router.push({
                 pathname: '/player/[id]',
                 params: { id: m.id, title: m.title, at: resumeSec > 5 ? String(resumeSec) : undefined },
@@ -144,11 +146,27 @@ function Details({ m: initial }: { m: Media }) {
             : router.push({
                 pathname: '/reader/[id]',
                 params: { id: m.id, title: m.title, page: resumePage ? String(resumePage) : undefined },
-              })
-        }
+              });
+        }}
         style={styles.cta}
       />
     </ScrollView>
+  );
+}
+
+function DetailsSkeleton() {
+  const c = useColors();
+  const insets = useSafeAreaInsets();
+  return (
+    <View
+      style={[styles.content, { paddingTop: insets.top + 56, backgroundColor: c.bg, flex: 1 }]}
+      accessibilityLabel="Loading"
+      accessibilityRole="progressbar">
+      <Skeleton width="100%" aspectRatio={16 / 9} />
+      <Skeleton width="60%" height={24} />
+      <Skeleton width="40%" height={14} />
+      <Skeleton width="100%" height={44} />
+    </View>
   );
 }
 
@@ -156,7 +174,7 @@ export default function MediaDetails() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { state, refetch } = useAsync((signal) => getMedia(id, { signal }), [id]);
   if (state.status === 'error' && !state.data) return <ErrorView error={state.error} onRetry={refetch} />;
-  if (!state.data) return <Loading />;
+  if (!state.data) return <DetailsSkeleton />;
   return <Details m={state.data} />;
 }
 

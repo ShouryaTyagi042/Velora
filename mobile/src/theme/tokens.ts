@@ -13,6 +13,10 @@ export const palette = {
     danger: '#D93A3A',
     overlay: 'rgba(0,0,0,0.45)',
     progressTrack: 'rgba(0,0,0,0.12)',
+    skeleton: '#E2E2E8',
+    // Solid stand-ins for glass where it isn't available (Android, iOS < 26, Reduce Transparency).
+    glassBarFallback: 'rgba(246,246,248,0.96)',
+    glassControlFallback: 'rgba(255,255,255,0.92)',
   },
   dark: {
     bg: '#0B0B0E',
@@ -26,6 +30,9 @@ export const palette = {
     danger: '#FF6B6B',
     overlay: 'rgba(0,0,0,0.6)',
     progressTrack: 'rgba(255,255,255,0.18)',
+    skeleton: '#202027',
+    glassBarFallback: 'rgba(23,23,28,0.96)',
+    glassControlFallback: 'rgba(36,36,43,0.92)',
   },
 } as const;
 
@@ -49,3 +56,12 @@ export type TypeRole = keyof typeof typography;
 
 /** Minimum touch target (Apple HIG). */
 export const hitTarget = 44;
+
+/** Icon sizes. */
+export const iconSize = { sm: 16, md: 22, lg: 28, xl: 40 } as const;
+
+/** Motion durations (ms); 0 when Reduce Motion is on. */
+export const motion = { fast: 150, normal: 250 } as const;
+
+/** Brand colours outside light/dark: the app icon and splash. */
+export const brand = { splash: '#0B0B0E', accent: '#8A7DFF' } as const;

@@ -5,9 +5,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { getPages, pageUrl } from '@/api/media';
 import { ComicPage } from '@/components/ComicPage';
+import { Icon } from '@/components/Icon';
+import { Surface } from '@/components/Surface';
 import { ErrorView } from '@/components/ErrorView';
 import { Loading } from '@/components/Loading';
 import { Text } from '@/components/Text';
+import { haptic } from '@/haptics';
 import { useAsync } from '@/hooks/useAsync';
 import { usePreload } from '@/hooks/usePreload';
 import { useProgressSync } from '@/progress/useProgressSync';
@@ -52,6 +55,11 @@ export function Reader({ id, title, pageCount, version, initialPage, onPageChang
   useEffect(() => {
     onPageChange?.(index + 1);
   }, [index, onPageChange]);
+  // A light tick on each page turn (not on the first render).
+  const [firstIndex] = useState(index);
+  useEffect(() => {
+    if (index !== firstIndex) haptic.tap();
+  }, [index, firstIndex]);
 
   const toggleChrome = useCallback(() => setChrome((v) => !v), []);
   const renderItem = useCallback(
@@ -93,40 +101,43 @@ export function Reader({ id, title, pageCount, version, initialPage, onPageChang
         maxToRenderPerBatch={2}
       />
 
-      {chrome && (
-        <>
-          <View style={[styles.top, { paddingTop: insets.top + space.sm, backgroundColor: c.overlay }]}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Close reader"
-              onPress={() => router.back()}
-              style={styles.iconBtn}>
-              <Text variant="title" color={c.text}>
-                ✕
+      <View
+        pointerEvents={chrome ? 'box-none' : 'none'}
+        style={[styles.topWrap, { paddingTop: insets.top + space.sm }]}>
+        <Surface role="bar" dark hidden={!chrome} style={styles.top}>
+          {chrome && (
+            <>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Close reader"
+                onPress={() => router.back()}
+                style={styles.iconBtn}>
+                <Icon name="close" color={c.text} />
+              </Pressable>
+              <Text variant="headline" color={c.text} numberOfLines={1} style={styles.flex}>
+                {title ?? ''}
               </Text>
-            </Pressable>
-            <Text variant="headline" color={c.text} numberOfLines={1} style={styles.flex}>
-              {title ?? ''}
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={horizontal ? 'Switch to vertical scrolling' : 'Switch to horizontal paging'}
-              onPress={() => setReadingDirection(horizontal ? 'vertical' : 'horizontal')}
-              style={styles.iconBtn}>
-              <Text variant="title" color={c.text}>
-                {horizontal ? '⇆' : '⇅'}
-              </Text>
-            </Pressable>
-          </View>
-          <View
-            pointerEvents="none"
-            style={[styles.indicator, { bottom: insets.bottom + space.lg, backgroundColor: c.overlay }]}>
-            <Text variant="caption" color={c.text} accessibilityLiveRegion="polite">
-              {index + 1} / {pageCount}
-            </Text>
-          </View>
-        </>
-      )}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={horizontal ? 'Switch to vertical scrolling' : 'Switch to horizontal paging'}
+                onPress={() => {
+                  haptic.tap();
+                  setReadingDirection(horizontal ? 'vertical' : 'horizontal');
+                }}
+                style={styles.iconBtn}>
+                <Icon name={horizontal ? 'horizontal' : 'vertical'} color={c.text} />
+              </Pressable>
+            </>
+          )}
+        </Surface>
+      </View>
+      <View pointerEvents="none" style={[styles.indicatorWrap, { bottom: insets.bottom + space.lg }]}>
+        <Surface role="control" dark hidden={!chrome} style={styles.indicator}>
+          <Text variant="caption" color={chrome ? c.text : 'transparent'} accessibilityLiveRegion="polite">
+            {index + 1} / {pageCount}
+          </Text>
+        </Surface>
+      </View>
     </View>
   );
 }
@@ -169,23 +180,15 @@ function SyncedReader(props: Omit<ReaderProps, 'onPageChange'>) {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: c.bg },
   flex: { flex: 1 },
+  topWrap: { position: 'absolute', left: 0, right: 0, top: 0, paddingHorizontal: space.md },
   top: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: 0,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: space.md,
-    paddingBottom: space.sm,
+    paddingHorizontal: space.sm,
+    borderRadius: radius.lg,
     gap: space.sm,
   },
   iconBtn: { width: hitTarget, height: hitTarget, alignItems: 'center', justifyContent: 'center' },
-  indicator: {
-    position: 'absolute',
-    alignSelf: 'center',
-    paddingHorizontal: space.md,
-    paddingVertical: space.xs,
-    borderRadius: radius.pill,
-  },
+  indicatorWrap: { position: 'absolute', alignSelf: 'center' },
+  indicator: { paddingHorizontal: space.md, paddingVertical: space.xs, borderRadius: radius.pill },
 });

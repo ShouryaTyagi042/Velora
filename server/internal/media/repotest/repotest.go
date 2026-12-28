@@ -109,6 +109,12 @@ func testListAndGet(t *testing.T, s Store) {
 	if got := byTitle(t, s, media.ListFilter{Actor: "A"}); len(got) != 1 || got["beta"].ID == "" {
 		t.Fatalf("actor filter = %+v", got)
 	}
+	if got := byTitle(t, s, media.ListFilter{Query: "ALP"}); len(got) != 1 || got["Alpha"].ID == "" {
+		t.Fatalf("search = %+v", got)
+	}
+	if got := byTitle(t, s, media.ListFilter{Query: "%"}); len(got) != 0 {
+		t.Fatalf("search for a literal %% matched %+v", got)
+	}
 
 	c := byTitle(t, s, media.ListFilter{})["Comic"]
 	got, err := s.Get(ctx, c.ID)

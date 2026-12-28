@@ -32,10 +32,10 @@ export type VideoMeta = {
 };
 
 export type MediaList = { items: Media[] };
-export type ListOptions = { kind?: MediaKind; actor?: string };
+export type ListOptions = { kind?: MediaKind; actor?: string; q?: string };
 
 export const listMedia = (o: ListOptions = {}, r?: RequestOptions) =>
-  getJSON<MediaList>(`/api/media${query({ kind: o.kind, actor: o.actor })}`, r);
+  getJSON<MediaList>(`/api/media${query({ kind: o.kind, actor: o.actor, q: o.q })}`, r);
 
 export const getMedia = (id: string, r?: RequestOptions) => getJSON<Media>(`/api/media/${encodeURIComponent(id)}`, r);
 

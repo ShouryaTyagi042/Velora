@@ -4,55 +4,90 @@ import {
   FlatList,
   Pressable,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   useWindowDimensions,
   type ListRenderItem,
 } from 'react-native';
 
-import { listMedia, type Media, type MediaKind } from '@/api/media';
+import { listActors, listMedia, type Media, type MediaKind } from '@/api/media';
+import { haptic } from '@/haptics';
 import { useAsync } from '@/hooks/useAsync';
-import { radius, space, useColors } from '@/theme/theme';
+import { hitTarget, radius, space, useColors } from '@/theme/theme';
 
 import { EmptyView } from './EmptyView';
 import { ErrorView } from './ErrorView';
-import { Loading } from './Loading';
 import { MediaCard } from './MediaCard';
 import { Screen } from './Screen';
+import { CardGridSkeleton } from './Skeleton';
+import { Surface } from './Surface';
 import { Text } from './Text';
 
 const COLUMNS = 2;
 
+function FilterChip({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
+  const c = useColors();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      accessibilityLabel={selected ? `${label}, selected` : label}
+      onPress={() => {
+        haptic.tap();
+        onPress();
+      }}
+      style={({ pressed }) => [
+        styles.chip,
+        { backgroundColor: selected ? c.accent : 'transparent', opacity: pressed ? 0.7 : 1 },
+      ]}>
+      <Text variant="caption" color={selected ? c.accentText : c.text}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** Videos: actor chips on a glass bar; tapping one filters, tapping it again clears. */
+function ActorBar({ actor }: { actor?: string }) {
+  const { state } = useAsync((signal) => listActors({ signal }), []);
+  const actors = state.data?.items ?? [];
+  if (actors.length === 0) return null;
+  const set = (name?: string) => router.setParams({ actor: name });
+  return (
+    <Surface role="bar" style={styles.bar}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.barContent}>
+        <FilterChip label="All" selected={!actor} onPress={() => set(undefined)} />
+        {actors.map((a) => (
+          <FilterChip
+            key={a.name}
+            label={`${a.name} · ${a.videoCount}`}
+            selected={actor === a.name}
+            onPress={() => set(actor === a.name ? undefined : a.name)}
+          />
+        ))}
+      </ScrollView>
+    </Surface>
+  );
+}
+
 /** The Videos and Comics tabs: a 2-column grid of one kind, optionally filtered by ?actor=. */
 export function LibraryScreen({ kind, title }: { kind: MediaKind; title: string }) {
-  const c = useColors();
   const { actor } = useLocalSearchParams<{ actor?: string }>();
   const { width } = useWindowDimensions();
   const cardWidth = (width - space.lg * 2 - space.md * (COLUMNS - 1)) / COLUMNS;
+  const aspect = kind === 'video' ? 16 / 9 : 2 / 3;
 
   const { state, refetch } = useAsync((signal) => listMedia({ kind, actor }, { signal }), [kind, actor]);
-
   const renderItem: ListRenderItem<Media> = useCallback(
     ({ item }) => <MediaCard media={item} width={cardWidth} />,
     [cardWidth],
   );
 
-  const actorChip = actor ? (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`Clear filter ${actor}`}
-      onPress={() => router.setParams({ actor: undefined })}
-      style={[styles.filter, { backgroundColor: c.accent }]}>
-      <Text variant="caption" color={c.accentText}>
-        {actor} ✕
-      </Text>
-    </Pressable>
-  ) : null;
-
   let body;
   if (state.status === 'error' && !state.data) {
     body = <ErrorView error={state.error} onRetry={refetch} />;
   } else if (!state.data) {
-    body = <Loading />;
+    body = <CardGridSkeleton columns={COLUMNS} cardWidth={cardWidth} aspect={aspect} />;
   } else {
     body = (
       <FlatList
@@ -65,14 +100,21 @@ export function LibraryScreen({ kind, title }: { kind: MediaKind; title: string 
         contentInsetAdjustmentBehavior="automatic"
         refreshControl={<RefreshControl refreshing={state.status === 'loading'} onRefresh={refetch} />}
         ListEmptyComponent={
-          <EmptyView
-            title={actor ? `No ${title.toLowerCase()} with ${actor}` : `No ${title.toLowerCase()} yet`}
-            detail={
-              kind === 'video'
-                ? 'Add files under movies/<actor>/ and rescan.'
-                : 'Add a folder of page images under comics/ and rescan.'
-            }
-          />
+          actor ? (
+            <EmptyView
+              title={`No videos with ${actor}`}
+              detail="Their folder may have been renamed. Pull to refresh after a rescan."
+            />
+          ) : (
+            <EmptyView
+              title={`No ${title.toLowerCase()} yet`}
+              detail={
+                kind === 'video'
+                  ? 'Put films in movies/<actor>/ on the server, then pull down here to refresh.'
+                  : 'Put each comic in its own folder of page images under comics/, then pull to refresh.'
+              }
+            />
+          )
         }
         initialNumToRender={8}
         windowSize={7}
@@ -81,7 +123,8 @@ export function LibraryScreen({ kind, title }: { kind: MediaKind; title: string 
   }
 
   return (
-    <Screen title={actor ?? title} trailing={actorChip}>
+    <Screen title={actor ?? title}>
+      {kind === 'video' && <ActorBar actor={actor} />}
       {body}
     </Screen>
   );
@@ -90,5 +133,12 @@ export function LibraryScreen({ kind, title }: { kind: MediaKind; title: string 
 const styles = StyleSheet.create({
   content: { paddingHorizontal: space.lg, paddingBottom: space.xxl, gap: space.lg, flexGrow: 1 },
   row: { gap: space.md },
-  filter: { paddingHorizontal: space.md, minHeight: 32, borderRadius: radius.pill, justifyContent: 'center' },
+  bar: { marginHorizontal: space.lg, marginBottom: space.md, borderRadius: radius.pill },
+  barContent: { padding: space.xs, gap: space.xs },
+  chip: {
+    paddingHorizontal: space.md,
+    minHeight: hitTarget - space.sm,
+    borderRadius: radius.pill,
+    justifyContent: 'center',
+  },
 });

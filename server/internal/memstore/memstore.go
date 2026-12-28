@@ -56,6 +56,9 @@ func (s *Store) List(ctx context.Context, f media.ListFilter) ([]media.Media, er
 		if e.missing || (f.Kind != "" && e.m.Kind != f.Kind) || (f.Actor != "" && !e.m.HasActor(f.Actor)) {
 			continue
 		}
+		if f.Query != "" && !strings.Contains(strings.ToLower(e.m.Title), strings.ToLower(f.Query)) {
+			continue
+		}
 		out = append(out, clone(e.m))
 	}
 	s.mu.RUnlock()

@@ -8,18 +8,44 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { streamUrl } from '@/api/media';
 import { Button } from '@/components/Button';
+import { Icon, type IconName } from '@/components/Icon';
+import { Surface } from '@/components/Surface';
 import { Text } from '@/components/Text';
+import { haptic } from '@/haptics';
 import { formatTime, usePlayerStatus } from '@/hooks/usePlayerStatus';
 import { useProgressSync } from '@/progress/useProgressSync';
 import { hitTarget, palette, radius, space } from '@/theme/theme';
 
 const HIDE_AFTER_MS = 3000;
+const SKIP_S = 10;
 // The player is always on black, whatever the system theme.
 const c = palette.dark;
 
 /** Seeking is assigning currentTime; kept out of the component so the compiler sees no mutation of hook state. */
 function seekTo(player: VideoPlayer, seconds: number) {
   player.currentTime = seconds;
+}
+
+function RoundButton({
+  icon,
+  label,
+  onPress,
+  big,
+  hidden,
+}: {
+  icon: IconName;
+  label: string;
+  onPress: () => void;
+  big?: boolean;
+  hidden: boolean;
+}) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} disabled={hidden} hitSlop={8}>
+      <Surface role="control" dark interactive hidden={hidden} style={[styles.round, big && styles.roundBig]}>
+        {!hidden && <Icon name={icon} size={big ? 'xl' : 'lg'} color={c.text} />}
+      </Surface>
+    </Pressable>
+  );
 }
 
 export default function Player() {
@@ -50,6 +76,7 @@ export default function Player() {
   });
 
   // Controls: shown on tap, hidden after 3 s while playing. Dragging keeps them up.
+  // Hiding switches the glass off and drops the content; nothing animates opacity.
   const [visible, setVisible] = useState(true);
   const [scrub, setScrub] = useState<number | null>(null);
   useEffect(() => {
@@ -66,14 +93,24 @@ export default function Player() {
     return () => sub.remove();
   }, [player]);
 
+  const seekAndSave = (seconds: number) => {
+    const t = Math.min(Math.max(seconds, 0), s.duration || seconds);
+    seekTo(player, t); // one seek: one new 206 in the server log
+    if (s.duration > 0) {
+      progress.report({ positionMs: Math.round(t * 1000), durationMs: Math.round(s.duration * 1000) });
+      progress.flush();
+    }
+  };
+
   if (s.status === 'error') {
     return (
       <View style={[styles.root, styles.center]}>
         <Text variant="headline" color={c.text}>
-          Can&apos;t play this video
+          This video won&apos;t play
         </Text>
         <Text color={c.textMuted} style={styles.errorDetail}>
-          {s.error?.message ?? 'The file may be missing or in a format this phone cannot decode.'}
+          {s.error?.message ??
+            'The file may have moved, or it is in a format this phone can’t decode (iPhone can’t play MKV or WebM).'}
         </Text>
         <View style={styles.errorActions}>
           <Button title="Try again" onPress={() => player.replace(streamUrl(id))} />
@@ -83,10 +120,11 @@ export default function Player() {
     );
   }
 
+  const hidden = !visible;
   const shown = scrub ?? s.currentTime;
   return (
     <View style={styles.root}>
-      <StatusBar hidden={!visible} barStyle="light-content" />
+      <StatusBar hidden={hidden} barStyle="light-content" />
       <VideoView
         ref={viewRef}
         player={player}
@@ -97,85 +135,91 @@ export default function Player() {
       <Pressable
         style={StyleSheet.absoluteFill}
         onPress={() => setVisible((v) => !v)}
-        accessibilityLabel="Show or hide controls"
+        accessibilityRole="button"
+        accessibilityLabel={hidden ? 'Show controls' : 'Hide controls'}
       />
 
       {s.buffering && (
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.center]}>
-          <ActivityIndicator size="large" color={c.text} />
+          <ActivityIndicator size="large" color={c.text} accessibilityLabel="Buffering" />
         </View>
       )}
 
-      {visible && (
-        <>
-          <View style={[styles.top, { paddingTop: insets.top + space.sm }]}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Close player"
-              onPress={() => router.back()}
-              style={styles.iconBtn}>
-              <Text variant="title" color={c.text}>
-                ✕
-              </Text>
-            </Pressable>
-            <Text variant="headline" color={c.text} numberOfLines={1} style={styles.flex}>
-              {title ?? ''}
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Full screen"
-              onPress={() => viewRef.current?.enterFullscreen()}
-              style={styles.iconBtn}>
-              <Text variant="title" color={c.text}>
-                ⤢
-              </Text>
-            </Pressable>
-          </View>
+      <View pointerEvents={hidden ? 'none' : 'box-none'} style={[styles.top, { paddingTop: insets.top + space.sm }]}>
+        <RoundButton icon="close" label="Close player" onPress={() => router.back()} hidden={hidden} />
+        <Text variant="headline" color={c.text} numberOfLines={1} style={styles.flex}>
+          {hidden ? '' : (title ?? '')}
+        </Text>
+        <RoundButton
+          icon="fullscreen"
+          label="Full screen"
+          onPress={() => viewRef.current?.enterFullscreen()}
+          hidden={hidden}
+        />
+      </View>
 
-          <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, styles.center]}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={s.playing ? 'Pause' : 'Play'}
-              onPress={() => (s.playing ? player.pause() : player.play())}
-              style={[styles.playBtn, { backgroundColor: c.overlay }]}>
-              <Text variant="largeTitle" color={c.text}>
-                {s.playing ? '❚❚' : '▶'}
-              </Text>
-            </Pressable>
-          </View>
+      <View
+        pointerEvents={hidden ? 'none' : 'box-none'}
+        style={[StyleSheet.absoluteFill, styles.center, styles.transport]}>
+        <RoundButton
+          icon="back10"
+          label={`Back ${SKIP_S} seconds`}
+          onPress={() => seekAndSave(s.currentTime - SKIP_S)}
+          hidden={hidden}
+        />
+        <RoundButton
+          big
+          icon={s.playing ? 'pause' : 'play'}
+          label={s.playing ? 'Pause' : 'Play'}
+          onPress={() => {
+            haptic.impact();
+            if (s.playing) player.pause();
+            else player.play();
+          }}
+          hidden={hidden}
+        />
+        <RoundButton
+          icon="fwd10"
+          label={`Forward ${SKIP_S} seconds`}
+          onPress={() => seekAndSave(s.currentTime + SKIP_S)}
+          hidden={hidden}
+        />
+      </View>
 
-          <View style={[styles.bottom, { paddingBottom: insets.bottom + space.md, backgroundColor: c.overlay }]}>
-            <Text variant="caption" color={c.text} style={styles.time}>
-              {formatTime(shown)}
-            </Text>
-            <Slider
-              style={styles.flex}
-              minimumValue={0}
-              maximumValue={Math.max(s.duration, 0.1)}
-              value={shown}
-              onSlidingStart={(v) => setScrub(v)}
-              onValueChange={(v) => {
-                if (scrub !== null) setScrub(v);
-              }}
-              onSlidingComplete={(v) => {
-                seekTo(player, v); // one seek per release: one new 206 in the server log
-                setScrub(null);
-                if (s.duration > 0) {
-                  progress.report({ positionMs: Math.round(v * 1000), durationMs: Math.round(s.duration * 1000) });
-                  progress.flush();
-                }
-              }}
-              minimumTrackTintColor={c.accent}
-              maximumTrackTintColor={c.progressTrack}
-              thumbTintColor={c.text}
-              accessibilityLabel="Seek"
-            />
-            <Text variant="caption" color={c.text} style={styles.time}>
-              {formatTime(s.duration)}
-            </Text>
-          </View>
-        </>
-      )}
+      <View
+        pointerEvents={hidden ? 'none' : 'auto'}
+        style={[styles.bottomWrap, { paddingBottom: insets.bottom + space.md }]}>
+        <Surface role="bar" dark hidden={hidden} style={styles.bottom}>
+          {!hidden && (
+            <>
+              <Text variant="caption" color={c.text} style={styles.time}>
+                {formatTime(shown)}
+              </Text>
+              <Slider
+                style={styles.flex}
+                minimumValue={0}
+                maximumValue={Math.max(s.duration, 0.1)}
+                value={shown}
+                onSlidingStart={(v) => setScrub(v)}
+                onValueChange={(v) => {
+                  if (scrub !== null) setScrub(v);
+                }}
+                onSlidingComplete={(v) => {
+                  seekAndSave(v);
+                  setScrub(null);
+                }}
+                minimumTrackTintColor={c.accent}
+                maximumTrackTintColor={c.progressTrack}
+                thumbTintColor={c.text}
+                accessibilityLabel={`Position ${formatTime(shown)} of ${formatTime(s.duration)}`}
+              />
+              <Text variant="caption" color={c.text} style={styles.time}>
+                {formatTime(s.duration)}
+              </Text>
+            </>
+          )}
+        </Surface>
+      </View>
     </View>
   );
 }
@@ -194,17 +238,22 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.md,
     gap: space.sm,
   },
-  iconBtn: { width: hitTarget, height: hitTarget, alignItems: 'center', justifyContent: 'center' },
-  playBtn: { width: 88, height: 88, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  transport: { flexDirection: 'row', gap: space.xxl },
+  round: {
+    width: hitTarget,
+    height: hitTarget,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  roundBig: { width: 84, height: 84 },
+  bottomWrap: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: space.md },
   bottom: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: space.lg,
-    paddingTop: space.md,
+    minHeight: hitTarget + space.md,
+    borderRadius: radius.lg,
     gap: space.sm,
   },
   time: { minWidth: 48, textAlign: 'center', fontVariant: ['tabular-nums'] },

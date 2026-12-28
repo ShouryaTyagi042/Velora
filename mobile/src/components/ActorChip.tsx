@@ -4,6 +4,7 @@ import { Pressable, StyleSheet } from 'react-native';
 import type { ActorTag } from '@/api/media';
 import { radius, space, useColors } from '@/theme/theme';
 
+import { Icon } from './Icon';
 import { Text } from './Text';
 
 type Props = { tag: ActorTag; onRemove?: () => void };
@@ -15,6 +16,7 @@ export function ActorChip({ tag, onRemove }: Props) {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`Videos with ${tag.name}`}
+      accessibilityHint={tag.source === 'folder' ? 'From the folder name' : 'Added by you'}
       onPress={() => router.navigate({ pathname: '/videos', params: { actor: tag.name } })}
       style={({ pressed }) => [styles.chip, { backgroundColor: c.surfaceAlt, opacity: pressed ? 0.7 : 1 }]}>
       <Text variant="caption">{tag.name}</Text>
@@ -25,9 +27,7 @@ export function ActorChip({ tag, onRemove }: Props) {
           hitSlop={12}
           onPress={onRemove}
           style={styles.remove}>
-          <Text variant="caption" muted>
-            ✕
-          </Text>
+          <Icon name="remove" size="sm" color={c.textMuted} />
         </Pressable>
       )}
     </Pressable>

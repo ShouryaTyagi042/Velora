@@ -5,7 +5,7 @@ import { FlatList, RefreshControl, ScrollView, StyleSheet, View, type ListRender
 import { getContinue, listMedia, type Media } from '@/api/media';
 import { EmptyView } from '@/components/EmptyView';
 import { ErrorView } from '@/components/ErrorView';
-import { Loading } from '@/components/Loading';
+import { Skeleton } from '@/components/Skeleton';
 import { MediaCard } from '@/components/MediaCard';
 import { Screen } from '@/components/Screen';
 import { Text } from '@/components/Text';
@@ -52,7 +52,16 @@ export default function Home() {
 
   let body;
   if (state.status === 'error' && !state.data) body = <ErrorView error={state.error} onRetry={refetch} />;
-  else if (!state.data) body = <Loading />;
+  else if (!state.data)
+    body = (
+      <View style={styles.skeleton} accessibilityLabel="Loading" accessibilityRole="progressbar">
+        <Skeleton width="50%" height={22} />
+        <View style={styles.skeletonRow}>
+          <Skeleton width={220} aspectRatio={16 / 9} />
+          <Skeleton width={220} aspectRatio={16 / 9} />
+        </View>
+      </View>
+    );
   else if (state.data.recent.length === 0)
     body = (
       <EmptyView
@@ -79,4 +88,6 @@ const styles = StyleSheet.create({
   section: { gap: space.md },
   sectionTitle: { paddingHorizontal: space.lg },
   rowContent: { paddingHorizontal: space.lg, gap: space.md },
+  skeleton: { padding: space.lg, gap: space.md },
+  skeletonRow: { flexDirection: 'row', gap: space.md, overflow: 'hidden' },
 });
