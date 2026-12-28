@@ -12,7 +12,8 @@ import (
 
 func testHandler() http.Handler {
 	return NewHandler(Deps{Media: memstore.New(
-		media.Media{ID: "v1", Title: "Film", Kind: media.KindVideo, RelPath: "movies/x/film.mp4"},
+		media.Media{ID: "v1", Title: "Film", Kind: media.KindVideo, RelPath: "movies/x/film.mp4",
+			Actors: []media.ActorTag{{Name: "Test Actor A", Source: media.ActorFromFolder}}},
 		media.Media{ID: "c1", Title: "Comic", Kind: media.KindComic, RelPath: "comics/c"},
 	)})
 }
@@ -45,6 +46,9 @@ func TestRoutes(t *testing.T) {
 		{"GET", "/api/media?kind=video", 200, ""},
 		{"GET", "/api/media?kind=junk", 400, "validation"},
 		{"GET", "/api/media/v1", 200, ""},
+		{"GET", "/api/media?actor=Test%20Actor%20A&kind=video", 200, ""},
+		{"GET", "/api/media?actor=Nobody", 200, ""},
+		{"GET", "/api/media?actor=", 400, "validation"},
 		{"GET", "/api/media/nope", 404, "not_found"},
 		{"POST", "/api/media", 405, ""},
 	}

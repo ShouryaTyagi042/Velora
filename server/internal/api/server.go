@@ -2,14 +2,22 @@
 package api
 
 import (
+	"context"
 	"net/http"
 
+	"github.com/ShouryaTyagi042/Velora/server/internal/library"
 	"github.com/ShouryaTyagi042/Velora/server/internal/media"
 )
 
+// Scanner runs a library scan. *library.Library satisfies it.
+type Scanner interface {
+	Scan(ctx context.Context) (library.Report, error)
+}
+
 // Deps is everything the handlers need. main builds it; tests build it with memstore.
 type Deps struct {
-	Media media.Repository
+	Media   media.Repository
+	Library Scanner // nil disables POST /api/scan
 }
 
 // NewHandler returns the whole API with middleware applied.
@@ -21,6 +29,9 @@ func NewHandler(d Deps) http.Handler {
 	mux.Handle("GET /api/media", HandlerE(m.list))
 	mux.Handle("GET /api/media/{id}", HandlerE(m.get))
 	mux.Handle("GET /api/media/{id}/thumbnail", HandlerE(notImplemented))
+	if d.Library != nil {
+		mux.Handle("POST /api/scan", HandlerE(scanHandler(d.Library)))
+	}
 
 	return Chain(mux, RequestID, Logging, Recover)
 }
@@ -32,4 +43,16 @@ func health(w http.ResponseWriter, r *http.Request) error {
 
 func notImplemented(w http.ResponseWriter, r *http.Request) error {
 	return &Error{Status: http.StatusNotImplemented, Code: "not_implemented", Message: "not implemented yet"}
+}
+
+// scanHandler runs a scan inside the request. Synchronous until M13 makes it a job.
+func scanHandler(lib Scanner) HandlerE {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		rep, err := lib.Scan(r.Context())
+		if err != nil {
+			return err
+		}
+		respondJSON(w, http.StatusOK, rep)
+		return nil
+	}
 }

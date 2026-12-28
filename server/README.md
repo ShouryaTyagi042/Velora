@@ -16,6 +16,19 @@ make fmt vet  # gofmt + go vet
 | Variable | Default | Meaning |
 |---|---|---|
 | `VELORA_ADDR` | `:8080` | listen address. `:8080` binds every interface; `127.0.0.1:8080` is loopback only and invisible to the phone. |
+| `VELORA_MEDIA_DIR` | — (required) | the library root. Scanned at startup and on `POST /api/scan`. |
+
+## Library layout (ADR 013)
+
+```text
+$VELORA_MEDIA_DIR/
+├── movies/<actor>/…/<title>.mp4|mkv|webm|mov|m4v   # first folder under movies/ = the actor
+├── movies/<title>.mp4                              # a video with no actor
+└── comics/<title>/<pages>.jpg|png|webp|gif         # one folder = one comic, pages in natural order
+```
+
+Hidden files are ignored; anything else at the root, empty comic folders and folders inside a
+comic are reported as scan warnings. Ids are a hash of the path, so a rename is a new item.
 
 ## Reaching it from the phone
 
@@ -40,8 +53,9 @@ Every response carries `X-Request-ID`. Errors share one envelope:
 | Method + path | Returns |
 |---|---|
 | `GET /health` | `{"status":"ok"}` |
-| `GET /api/media?kind=video\|comic` | `{"items":[Media]}` sorted by title; `400` on a bad `kind` |
+| `GET /api/media?kind=video\|comic&actor=<name>` | `{"items":[Media]}` sorted by title; `400` on a bad `kind` or empty `actor` |
 | `GET /api/media/{id}` | `Media`, or `404` |
 | `GET /api/media/{id}/thumbnail` | `501` (until M9) |
+| `POST /api/scan` | `{"found","warnings","durationMs"}` — rescans now, synchronously |
 
 `Ctrl-C` / `SIGTERM` stops accepting connections and drains in-flight requests for up to 10 s.

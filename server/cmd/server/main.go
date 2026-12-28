@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ShouryaTyagi042/Velora/server/internal/api"
+	"github.com/ShouryaTyagi042/Velora/server/internal/library"
 	"github.com/ShouryaTyagi042/Velora/server/internal/memstore"
 )
 
@@ -27,11 +29,23 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	mediaDir := os.Getenv("VELORA_MEDIA_DIR")
+	if mediaDir == "" {
+		return errors.New("VELORA_MEDIA_DIR is not set (the library root: movies/<actor>/…, comics/<title>/…)")
+	}
+	if fi, err := os.Stat(mediaDir); err != nil || !fi.IsDir() {
+		return fmt.Errorf("VELORA_MEDIA_DIR %q is not a readable directory: %v", mediaDir, err)
+	}
+
 	repo := memstore.New()
+	lib := &library.Library{FS: os.DirFS(mediaDir), Store: repo}
+	if _, err := lib.Scan(ctx); err != nil {
+		return fmt.Errorf("startup scan: %w", err)
+	}
 
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           api.NewHandler(api.Deps{Media: repo}),
+		Handler:           api.NewHandler(api.Deps{Media: repo, Library: lib}),
 		ReadHeaderTimeout: 5 * time.Second,   // Slowloris: a silent client can't hold a goroutine forever
 		IdleTimeout:       120 * time.Second, // keep-alive connections don't live forever
 		// No WriteTimeout: a film streams for hours.

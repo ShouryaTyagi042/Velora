@@ -2,9 +2,12 @@ package api
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/ShouryaTyagi042/Velora/server/internal/media"
 )
+
+const maxActorLen = 200
 
 type mediaHandlers struct {
 	repo media.Repository
@@ -19,6 +22,9 @@ func (h *mediaHandlers) list(w http.ResponseWriter, r *http.Request) error {
 	f := media.ListFilter{Kind: media.Kind(q.Get("kind")), Actor: q.Get("actor")}
 	if f.Kind != "" && !f.Kind.Valid() {
 		return validation("kind must be video or comic")
+	}
+	if q.Has("actor") && (strings.TrimSpace(f.Actor) == "" || len(f.Actor) > maxActorLen) {
+		return validation("actor must be non-empty and at most %d bytes", maxActorLen)
 	}
 	items, err := h.repo.List(r.Context(), f)
 	if err != nil {
