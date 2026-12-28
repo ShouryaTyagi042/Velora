@@ -45,7 +45,10 @@ async function request<T>(method: string, path: string, body: unknown, opts: Req
     res = await fetch(`${baseUrl}${path}`, {
       method,
       signal: opts.signal,
-      headers: body === undefined ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': 'application/json' },
+      headers:
+        body === undefined
+          ? { Accept: 'application/json' }
+          : { Accept: 'application/json', 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch (e) {

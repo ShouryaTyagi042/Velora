@@ -36,6 +36,14 @@ at a time. Results are keyed on the file's mod time, so unchanged files are neve
 ffmpeg can't read is retried at most 3 times per version. Media JSON gains `video`
 (`durationMs`, `width`, `height`, `codec`, `fps`, `hasThumbnail`) and `version` (for `?v=`).
 
+## Progress
+
+One row per (user, item); `PUT` is a state, so replays are harmless. `updated_at` is the client's
+`clientTs` and only moves forward (timestamp guard), so a late request can't rewind anyone; a
+timestamp more than 5 min in the future is clamped to now. A video counts as finished within 5%
+of the end (30 s to 5 min), a comic on its last page. Every `Media` response carries the
+requester's `progress`.
+
 ## Database
 
 `createdb velora && createdb velora_test`. Migrations live in `migrations/` (plain SQL, embedded in
@@ -85,6 +93,9 @@ Every response carries `X-Request-ID`. Errors share one envelope:
 | `GET\|HEAD /api/media/{id}/stream` | the video file: `200`, `206` + `Content-Range` for `Range`, `416` past the end, `304` on `If-Modified-Since`; `400` for a comic |
 | `GET /api/media/{id}/pages` | `{"pageCount","version"}` for a comic; `404` otherwise |
 | `GET /api/media/{id}/pages/{n}?v=` | page `n` (1-based) as an image; `immutable` when `v` is the current version; `400` junk `n`, `404` out of range |
+| `PUT /api/media/{id}/progress` | video `{"positionMs","durationMs","clientTs"}` / comic `{"page","pageCount","clientTs"}` → the row as stored; an older `clientTs` is accepted and ignored |
+| `GET /api/media/{id}/progress` | the row, or `404` if never started |
+| `GET /api/continue` | `{"watching":[Media],"reading":[Media]}`: unfinished, most recent first (20 each) |
 | `GET /api/actors` | `{"items":[{"name","videoCount"}]}` |
 | `POST /api/media/{id}/actors` `{"name"}` | `200` Media; idempotent; `400` for a comic or a bad name |
 | `DELETE /api/media/{id}/actors/{name}` | `204`; `409` for a folder actor; `404` if not linked |

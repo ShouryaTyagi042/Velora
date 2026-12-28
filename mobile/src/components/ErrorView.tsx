@@ -8,7 +8,8 @@ import { Text } from './Text';
 
 export function messageFor(error: Error): { title: string; detail: string } {
   if (error instanceof ApiError) {
-    if (error.status === 0) return { title: "Can't reach Velora", detail: `${error.message}. Is the server running and on the same Wi-Fi?` };
+    if (error.status === 0)
+      return { title: "Can't reach Velora", detail: `${error.message}. Is the server running and on the same Wi-Fi?` };
     if (error.status === 404) return { title: 'Not found', detail: error.message };
     return { title: 'Something went wrong', detail: error.message };
   }

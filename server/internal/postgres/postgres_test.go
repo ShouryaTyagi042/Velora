@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"testing"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/ShouryaTyagi042/Velora/server/internal/media"
 	"github.com/ShouryaTyagi042/Velora/server/internal/media/repotest"
+	"github.com/ShouryaTyagi042/Velora/server/internal/progress"
 	"github.com/ShouryaTyagi042/Velora/server/migrations"
 )
 
@@ -111,5 +113,53 @@ func TestVideoMetadataLifecycle(t *testing.T) {
 	got, err := r.Get(ctx, id)
 	if err != nil || got.Video == nil || got.Video.DurationMs != 4000 || !got.Video.HasThumbnail || got.Video.ThumbPath != "thumbs/f.jpg" {
 		t.Fatalf("Get video meta = %+v, %v", got.Video, err)
+	}
+}
+
+func TestProgressGuardAndContinue(t *testing.T) {
+	db := fresh(t)
+	ctx := context.Background()
+	mr, pr := NewMediaRepo(db), NewProgressRepo(db)
+	mod := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	mr.Sync(ctx, []media.Media{
+		{Fingerprint: "v", Kind: media.KindVideo, Title: "V", RelPath: "movies/v.mp4", SizeBytes: 1, ModTime: mod},
+		{Fingerprint: "c", Kind: media.KindComic, Title: "C", RelPath: "comics/c", SizeBytes: 1, ModTime: mod,
+			Comic: &media.ComicMeta{PageCount: 3, Pages: []string{"1", "2", "3"}}},
+	}, mod)
+	items, _ := mr.List(ctx, media.ListFilter{})
+	ids := map[string]string{}
+	for _, m := range items {
+		ids[m.Title] = m.ID
+	}
+	t1, t0 := mod.Add(2*time.Hour), mod.Add(time.Hour)
+
+	p, err := pr.PutVideo(ctx, 1, ids["V"], 60_000, 6_000_000, t1)
+	if err != nil || p.PositionMs != 60_000 || p.Completed {
+		t.Fatalf("put = %+v, %v", p, err)
+	}
+	if p, _ := pr.PutVideo(ctx, 1, ids["V"], 1, 6_000_000, t0); p.PositionMs != 60_000 {
+		t.Fatalf("stale write applied: %+v", p)
+	}
+	if _, err := pr.PutComic(ctx, 1, ids["C"], 2, 3, t1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pr.PutVideo(ctx, 1, "999999", 1, 10, t1); !errors.Is(err, media.ErrNotFound) {
+		t.Fatalf("unknown media err = %v", err)
+	}
+	w, _ := pr.Continue(ctx, 1, media.KindVideo, 10)
+	rd, _ := pr.Continue(ctx, 1, media.KindComic, 10)
+	if len(w) != 1 || len(rd) != 1 || rd[0].Page != 2 {
+		t.Fatalf("continue = %+v / %+v", w, rd)
+	}
+	pr.PutComic(ctx, 1, ids["C"], 3, 3, t1.Add(time.Minute))
+	if rd, _ := pr.Continue(ctx, 1, media.KindComic, 10); len(rd) != 0 {
+		t.Fatalf("finished comic still continuing: %+v", rd)
+	}
+	got, _ := pr.ForMedia(ctx, 1, []string{ids["V"], ids["C"], "x"})
+	if len(got) != 2 || !got[ids["C"]].Completed {
+		t.Fatalf("ForMedia = %+v", got)
+	}
+	if _, err := pr.Get(ctx, 2, ids["V"]); !errors.Is(err, progress.ErrNotFound) {
+		t.Fatalf("other user sees progress: %v", err)
 	}
 }

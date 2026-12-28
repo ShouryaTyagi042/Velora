@@ -10,6 +10,7 @@ import { Loading } from '@/components/Loading';
 import { Text } from '@/components/Text';
 import { useAsync } from '@/hooks/useAsync';
 import { usePreload } from '@/hooks/usePreload';
+import { useProgressSync } from '@/progress/useProgressSync';
 import { useSettings } from '@/settings/settings';
 import { hitTarget, palette, radius, space } from '@/theme/theme';
 
@@ -34,7 +35,10 @@ export function Reader({ id, title, pageCount, version, initialPage, onPageChang
   const { readingDirection, setReadingDirection } = useSettings();
   const horizontal = readingDirection === 'horizontal';
 
-  const urls = useMemo(() => Array.from({ length: pageCount }, (_, i) => pageUrl(id, i + 1, version)), [id, pageCount, version]);
+  const urls = useMemo(
+    () => Array.from({ length: pageCount }, (_, i) => pageUrl(id, i + 1, version)),
+    [id, pageCount, version],
+  );
   const [index, setIndex] = useState(Math.min(Math.max(initialPage, 1), pageCount) - 1);
   const [zoomed, setZoomed] = useState(false);
   const [chrome, setChrome] = useState(true);
@@ -52,7 +56,14 @@ export function Reader({ id, title, pageCount, version, initialPage, onPageChang
   const toggleChrome = useCallback(() => setChrome((v) => !v), []);
   const renderItem = useCallback(
     ({ item, index: i }: { item: string; index: number }) => (
-      <ComicPage uri={item} width={width} height={height} onZoomChange={setZoomed} onTap={toggleChrome} label={`Page ${i + 1} of ${pageCount}`} />
+      <ComicPage
+        uri={item}
+        width={width}
+        height={height}
+        onZoomChange={setZoomed}
+        onTap={toggleChrome}
+        label={`Page ${i + 1} of ${pageCount}`}
+      />
     ),
     [width, height, toggleChrome, pageCount],
   );
@@ -85,7 +96,11 @@ export function Reader({ id, title, pageCount, version, initialPage, onPageChang
       {chrome && (
         <>
           <View style={[styles.top, { paddingTop: insets.top + space.sm, backgroundColor: c.overlay }]}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Close reader" onPress={() => router.back()} style={styles.iconBtn}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close reader"
+              onPress={() => router.back()}
+              style={styles.iconBtn}>
               <Text variant="title" color={c.text}>
                 ✕
               </Text>
@@ -103,7 +118,9 @@ export function Reader({ id, title, pageCount, version, initialPage, onPageChang
               </Text>
             </Pressable>
           </View>
-          <View pointerEvents="none" style={[styles.indicator, { bottom: insets.bottom + space.lg, backgroundColor: c.overlay }]}>
+          <View
+            pointerEvents="none"
+            style={[styles.indicator, { bottom: insets.bottom + space.lg, backgroundColor: c.overlay }]}>
             <Text variant="caption" color={c.text} accessibilityLiveRegion="polite">
               {index + 1} / {pageCount}
             </Text>
@@ -131,7 +148,22 @@ export default function ReaderScreen() {
       </View>
     );
   }
-  return <Reader id={id} title={title} pageCount={state.data.pageCount} version={state.data.version} initialPage={Number(page) || 1} />;
+  return (
+    <SyncedReader
+      id={id}
+      title={title}
+      pageCount={state.data.pageCount}
+      version={state.data.version}
+      initialPage={Number(page) || 1}
+    />
+  );
+}
+
+function SyncedReader(props: Omit<ReaderProps, 'onPageChange'>) {
+  const { report } = useProgressSync(props.id);
+  const { pageCount } = props;
+  const onPageChange = useCallback((page: number) => report({ page, pageCount }), [report, pageCount]);
+  return <Reader {...props} onPageChange={onPageChange} />;
 }
 
 const styles = StyleSheet.create({

@@ -1,6 +1,13 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback } from 'react';
-import { FlatList, Pressable, RefreshControl, StyleSheet, useWindowDimensions, type ListRenderItem } from 'react-native';
+import {
+  FlatList,
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  useWindowDimensions,
+  type ListRenderItem,
+} from 'react-native';
 
 import { listMedia, type Media, type MediaKind } from '@/api/media';
 import { useAsync } from '@/hooks/useAsync';
@@ -60,7 +67,11 @@ export function LibraryScreen({ kind, title }: { kind: MediaKind; title: string 
         ListEmptyComponent={
           <EmptyView
             title={actor ? `No ${title.toLowerCase()} with ${actor}` : `No ${title.toLowerCase()} yet`}
-            detail={kind === 'video' ? 'Add files under movies/<actor>/ and rescan.' : 'Add a folder of page images under comics/ and rescan.'}
+            detail={
+              kind === 'video'
+                ? 'Add files under movies/<actor>/ and rescan.'
+                : 'Add a folder of page images under comics/ and rescan.'
+            }
           />
         }
         initialNumToRender={8}

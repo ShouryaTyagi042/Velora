@@ -5,12 +5,14 @@ import (
 	"strings"
 
 	"github.com/ShouryaTyagi042/Velora/server/internal/media"
+	"github.com/ShouryaTyagi042/Velora/server/internal/progress"
 )
 
 const maxActorLen = 200
 
 type mediaHandlers struct {
-	repo media.Repository
+	repo     media.Repository
+	progress progress.Store
 }
 
 type listResponse struct {
@@ -30,6 +32,9 @@ func (h *mediaHandlers) list(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if err := attachProgress(r, h.progress, items); err != nil {
+		return err
+	}
 	respondJSON(w, http.StatusOK, listResponse{Items: items})
 	return nil
 }
@@ -40,6 +45,11 @@ func (h *mediaHandlers) get(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	one := []media.Media{m}
+	if err := attachProgress(r, h.progress, one); err != nil {
+		return err
+	}
+	m = one[0]
 	respondJSON(w, http.StatusOK, m)
 	return nil
 }

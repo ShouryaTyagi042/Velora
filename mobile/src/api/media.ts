@@ -16,6 +16,8 @@ export type Media = {
   actors?: ActorTag[];
   comic?: { pageCount: number };
   video?: VideoMeta;
+  /** The signed-in user's progress, when started. */
+  progress?: Progress;
   /** Changes when the source file changes; goes in ?v= so image URLs cache forever. */
   version: string;
 };
@@ -65,3 +67,22 @@ export const thumbnailUrl = (m: Media) =>
   m.kind === 'video' && !m.video?.hasThumbnail
     ? undefined
     : `${baseUrl}/api/media/${encodeURIComponent(m.id)}/thumbnail?v=${encodeURIComponent(m.version)}`;
+
+export type Progress = {
+  positionMs?: number;
+  durationMs?: number;
+  page?: number;
+  pageCount?: number;
+  completed: boolean;
+  updatedAt: string;
+};
+
+export type ProgressUpdate =
+  { positionMs: number; durationMs: number; clientTs: string } | { page: number; pageCount: number; clientTs: string };
+
+export const putProgress = (id: string, body: ProgressUpdate) =>
+  sendJSON<Progress>('PUT', `/api/media/${encodeURIComponent(id)}/progress`, body);
+
+export type ContinueRows = { watching: Media[]; reading: Media[] };
+
+export const getContinue = (r?: RequestOptions) => getJSON<ContinueRows>('/api/continue', r);

@@ -1,4 +1,5 @@
 import Slider from '@react-native-community/slider';
+import { useEventListener } from 'expo';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useVideoPlayer, VideoView, type VideoPlayer } from 'expo-video';
 import { useEffect, useRef, useState } from 'react';
@@ -9,6 +10,7 @@ import { streamUrl } from '@/api/media';
 import { Button } from '@/components/Button';
 import { Text } from '@/components/Text';
 import { formatTime, usePlayerStatus } from '@/hooks/usePlayerStatus';
+import { useProgressSync } from '@/progress/useProgressSync';
 import { hitTarget, palette, radius, space } from '@/theme/theme';
 
 const HIDE_AFTER_MS = 3000;
@@ -35,6 +37,17 @@ export default function Player() {
     p.play();
   });
   const s = usePlayerStatus(player);
+
+  // Progress: report on every time update (throttled inside), flush on pause.
+  const progress = useProgressSync(id);
+  useEffect(() => {
+    if (s.duration > 0 && s.currentTime > 0) {
+      progress.report({ positionMs: Math.round(s.currentTime * 1000), durationMs: Math.round(s.duration * 1000) });
+    }
+  }, [s.currentTime, s.duration, progress]);
+  useEventListener(player, 'playingChange', ({ isPlaying }) => {
+    if (!isPlaying) progress.flush();
+  });
 
   // Controls: shown on tap, hidden after 3 s while playing. Dragging keeps them up.
   const [visible, setVisible] = useState(true);
@@ -74,8 +87,18 @@ export default function Player() {
   return (
     <View style={styles.root}>
       <StatusBar hidden={!visible} barStyle="light-content" />
-      <VideoView ref={viewRef} player={player} style={StyleSheet.absoluteFill} contentFit="contain" nativeControls={false} />
-      <Pressable style={StyleSheet.absoluteFill} onPress={() => setVisible((v) => !v)} accessibilityLabel="Show or hide controls" />
+      <VideoView
+        ref={viewRef}
+        player={player}
+        style={StyleSheet.absoluteFill}
+        contentFit="contain"
+        nativeControls={false}
+      />
+      <Pressable
+        style={StyleSheet.absoluteFill}
+        onPress={() => setVisible((v) => !v)}
+        accessibilityLabel="Show or hide controls"
+      />
 
       {s.buffering && (
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.center]}>
@@ -86,7 +109,11 @@ export default function Player() {
       {visible && (
         <>
           <View style={[styles.top, { paddingTop: insets.top + space.sm }]}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Close player" onPress={() => router.back()} style={styles.iconBtn}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close player"
+              onPress={() => router.back()}
+              style={styles.iconBtn}>
               <Text variant="title" color={c.text}>
                 ✕
               </Text>
@@ -133,6 +160,10 @@ export default function Player() {
               onSlidingComplete={(v) => {
                 seekTo(player, v); // one seek per release: one new 206 in the server log
                 setScrub(null);
+                if (s.duration > 0) {
+                  progress.report({ positionMs: Math.round(v * 1000), durationMs: Math.round(s.duration * 1000) });
+                  progress.flush();
+                }
               }}
               minimumTrackTintColor={c.accent}
               maximumTrackTintColor={c.progressTrack}

@@ -78,6 +78,19 @@ type Media struct {
 	Actors      []ActorTag `json:"actors,omitempty"`
 	Comic       *ComicMeta `json:"comic,omitempty"`
 	Video       *VideoMeta `json:"video,omitempty"`
+	Progress    *Progress  `json:"progress,omitempty"` // the requesting user's; set by the API layer
+}
+
+// Progress is where one user is in one item (package progress has the rules and the store).
+type Progress struct {
+	MediaID    string    `json:"-"`
+	Kind       Kind      `json:"-"`
+	PositionMs int64     `json:"positionMs,omitempty"` // videos
+	DurationMs int64     `json:"durationMs,omitempty"` // videos
+	Page       int       `json:"page,omitempty"`       // comics, 1-based
+	PageCount  int       `json:"pageCount,omitempty"`  // comics
+	Completed  bool      `json:"completed"`
+	UpdatedAt  time.Time `json:"updatedAt"`
 }
 
 // Version changes whenever the item's source file (a comic: its newest page) changes. Clients

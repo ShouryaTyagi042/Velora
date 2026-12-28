@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -12,6 +12,8 @@ import { Loading } from '@/components/Loading';
 import { Poster } from '@/components/Poster';
 import { Text } from '@/components/Text';
 import { formatBytes, formatDuration } from '@/format';
+import { getLocal, newest } from '@/progress/store';
+import { formatTime } from '@/hooks/usePlayerStatus';
 import { useAsync } from '@/hooks/useAsync';
 import { hitTarget, radius, space, typography, useColors } from '@/theme/theme';
 
@@ -80,13 +82,34 @@ function ActorEditor({ m, onChange }: { m: Media; onChange: (m: Media) => void }
   );
 }
 
+type Resume = { positionMs?: number; page?: number };
+
+/** Where to pick up: the newer of the server's row and what this device saved locally. */
+function useResume(m: Media): Resume | undefined {
+  const [local, setLocal] = useState<(Resume & { clientTs: string }) | undefined>();
+  useEffect(() => {
+    let alive = true;
+    void getLocal(m.id).then((e) => alive && setLocal(e));
+    return () => {
+      alive = false;
+    };
+  }, [m.id]);
+  const server = m.progress && !m.progress.completed ? m.progress : undefined;
+  return newest<Resume & { clientTs?: string; updatedAt?: string }>(local, server);
+}
+
 function Details({ m: initial }: { m: Media }) {
   const c = useColors();
   const [m, setM] = useState(initial);
+  const resume = useResume(m);
+  const resumeSec = resume?.positionMs ? Math.floor(resume.positionMs / 1000) : 0;
+  const resumePage = resume?.page && resume.page > 1 ? resume.page : 0;
   const insets = useSafeAreaInsets();
   const isVideo = m.kind === 'video';
   return (
-    <ScrollView style={{ backgroundColor: c.bg }} contentContainerStyle={[styles.content, { paddingTop: insets.top + 56 }]}>
+    <ScrollView
+      style={{ backgroundColor: c.bg }}
+      contentContainerStyle={[styles.content, { paddingTop: insets.top + 56 }]}>
       <Poster media={m} large style={styles.poster} />
       <Text variant="title" accessibilityRole="header">
         {m.title}
@@ -103,9 +126,25 @@ function Details({ m: initial }: { m: Media }) {
       </Text>
       {isVideo && <ActorEditor m={m} onChange={setM} />}
       <Button
-        title={isVideo ? 'Play' : 'Read'}
+        title={
+          isVideo
+            ? resumeSec > 5
+              ? `Resume from ${formatTime(resumeSec)}`
+              : 'Play'
+            : resumePage
+              ? `Continue on page ${resumePage}`
+              : 'Read'
+        }
         onPress={() =>
-          router.push({ pathname: isVideo ? '/player/[id]' : '/reader/[id]', params: { id: m.id, title: m.title } })
+          isVideo
+            ? router.push({
+                pathname: '/player/[id]',
+                params: { id: m.id, title: m.title, at: resumeSec > 5 ? String(resumeSec) : undefined },
+              })
+            : router.push({
+                pathname: '/reader/[id]',
+                params: { id: m.id, title: m.title, page: resumePage ? String(resumePage) : undefined },
+              })
         }
         style={styles.cta}
       />

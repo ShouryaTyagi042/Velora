@@ -1,4 +1,6 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+
+import { readJSON, writeJSON } from '@/storage';
 
 export type ReadingDirection = 'horizontal' | 'vertical';
 
@@ -9,10 +11,29 @@ type Settings = {
 
 const SettingsContext = createContext<Settings | null>(null);
 
-/** App-wide preferences. In memory for now; M10 persists them with progress. */
+const KEY = 'velora.settings.v1';
+type Stored = { readingDirection?: ReadingDirection };
+
+/** App-wide preferences, persisted on the device. */
 export function SettingsProvider({ children }: { children: ReactNode }) {
-  const [readingDirection, setReadingDirection] = useState<ReadingDirection>('horizontal');
-  const value = useMemo(() => ({ readingDirection, setReadingDirection }), [readingDirection]);
+  const [readingDirection, setDirection] = useState<ReadingDirection>('horizontal');
+
+  useEffect(() => {
+    void readJSON<Stored>(KEY).then((s) => {
+      if (s?.readingDirection) setDirection(s.readingDirection);
+    });
+  }, []);
+
+  const value = useMemo(
+    () => ({
+      readingDirection,
+      setReadingDirection: (d: ReadingDirection) => {
+        setDirection(d);
+        void writeJSON(KEY, { readingDirection: d } satisfies Stored);
+      },
+    }),
+    [readingDirection],
+  );
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
 }
 

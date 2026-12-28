@@ -5,6 +5,7 @@ import { StyleSheet, View, type ViewStyle } from 'react-native';
 import { thumbnailUrl, type Media } from '@/api/media';
 import { radius, useColors } from '@/theme/theme';
 
+import { ProgressBar } from './ProgressBar';
 import { Text } from './Text';
 
 /** The card/detail image: the thumbnail when there is one, a kind glyph while pending or on error. */
@@ -17,7 +18,14 @@ export function Poster({ media, style, large }: { media: Media; style?: ViewStyl
   return (
     <View style={[styles.frame, { aspectRatio: aspect, backgroundColor: c.surfaceAlt }, style]}>
       {uri && failed !== uri ? (
-        <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="disk" transition={150} onError={() => setFailed(uri)} />
+        <Image
+          source={{ uri }}
+          style={StyleSheet.absoluteFill}
+          contentFit="cover"
+          cachePolicy="disk"
+          transition={150}
+          onError={() => setFailed(uri)}
+        />
       ) : (
         <View style={styles.center}>
           <Text variant={large ? 'largeTitle' : 'title'} muted>
@@ -30,6 +38,7 @@ export function Poster({ media, style, large }: { media: Media; style?: ViewStyl
           )}
         </View>
       )}
+      <ProgressBar media={media} />
     </View>
   );
 }

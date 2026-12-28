@@ -4,9 +4,11 @@ package api
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/ShouryaTyagi042/Velora/server/internal/library"
 	"github.com/ShouryaTyagi042/Velora/server/internal/media"
+	"github.com/ShouryaTyagi042/Velora/server/internal/progress"
 )
 
 // Scanner runs a library scan. *library.Library satisfies it.
@@ -16,10 +18,11 @@ type Scanner interface {
 
 // Deps is everything the handlers need. main builds it; tests build it with memstore.
 type Deps struct {
-	Media   media.Repository
-	Library Scanner // nil disables POST /api/scan
-	Files   Files   // the library root; nil disables streaming
-	Cache   Files   // the cache root (thumbnails, previews, shorts)
+	Media    media.Repository
+	Library  Scanner        // nil disables POST /api/scan
+	Files    Files          // the library root; nil disables streaming
+	Cache    Files          // the cache root (thumbnails, previews, shorts)
+	Progress progress.Store // nil disables progress endpoints
 }
 
 // NewHandler returns the whole API with middleware applied.
@@ -27,9 +30,16 @@ func NewHandler(d Deps) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("GET /health", HandlerE(health))
 
-	m := &mediaHandlers{repo: d.Media}
+	m := &mediaHandlers{repo: d.Media, progress: d.Progress}
 	mux.Handle("GET /api/media", HandlerE(m.list))
 	mux.Handle("GET /api/media/{id}", HandlerE(m.get))
+
+	if d.Progress != nil {
+		ph := &progressHandlers{media: d.Media, progress: d.Progress, now: time.Now}
+		mux.Handle("PUT /api/media/{id}/progress", HandlerE(ph.put))
+		mux.Handle("GET /api/media/{id}/progress", HandlerE(ph.get))
+		mux.Handle("GET /api/continue", HandlerE(ph.continueHandler))
+	}
 
 	a := &actorHandlers{repo: d.Media}
 	mux.Handle("GET /api/actors", HandlerE(a.list))

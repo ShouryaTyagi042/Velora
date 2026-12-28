@@ -130,7 +130,7 @@ func run() error {
 
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           api.NewHandler(api.Deps{Media: repo, Library: lib, Files: root, Cache: cache}),
+		Handler:           api.NewHandler(api.Deps{Media: repo, Library: lib, Files: root, Cache: cache, Progress: postgres.NewProgressRepo(db)}),
 		ReadHeaderTimeout: 5 * time.Second,   // Slowloris: a silent client can't hold a goroutine forever
 		IdleTimeout:       120 * time.Second, // keep-alive connections don't live forever
 		// No WriteTimeout: a film streams for hours.

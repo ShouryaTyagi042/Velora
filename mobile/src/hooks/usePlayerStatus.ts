@@ -33,7 +33,9 @@ export function usePlayerStatus(player: VideoPlayer): PlayerState {
   });
   useEventListener(player, 'sourceLoad', ({ duration }) => setDuration(duration));
   useEventListener(player, 'playingChange', ({ isPlaying }) => setPlaying(isPlaying));
-  useEventListener(player, 'timeUpdate', ({ currentTime, bufferedPosition }) => setTime({ currentTime, bufferedPosition }));
+  useEventListener(player, 'timeUpdate', ({ currentTime, bufferedPosition }) =>
+    setTime({ currentTime, bufferedPosition }),
+  );
 
   return {
     status,

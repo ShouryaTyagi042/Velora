@@ -4,9 +4,7 @@ import { isAbort } from '@/api/client';
 
 /** Every screen's data is one of these. "loading" with data means a refresh is in flight. */
 export type Async<T> =
-  | { status: 'loading'; data?: T }
-  | { status: 'ok'; data: T }
-  | { status: 'error'; error: Error; data?: T };
+  { status: 'loading'; data?: T } | { status: 'ok'; data: T } | { status: 'error'; error: Error; data?: T };
 
 type Keyed<T> = { key: string; value: Async<T> };
 

@@ -14,7 +14,8 @@ type Props = { media: Media; width: number };
 function MediaCardImpl({ media, width }: Props) {
   const subtitle =
     media.kind === 'video'
-      ? [media.actors?.[0]?.name, media.video && formatDuration(media.video.durationMs)].filter(Boolean).join(' · ') || 'Video'
+      ? [media.actors?.[0]?.name, media.video && formatDuration(media.video.durationMs)].filter(Boolean).join(' · ') ||
+        'Video'
       : `${media.comic?.pageCount ?? 0} pages`;
   return (
     <Pressable

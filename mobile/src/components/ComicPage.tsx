@@ -121,7 +121,14 @@ function ComicPageImpl({ uri, width, height, onZoomChange, onTap, label }: Props
   return (
     <GestureDetector gesture={gesture}>
       <Animated.View style={[{ width, height }, style]} accessibilityLabel={label} accessibilityRole="image">
-        <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="contain" cachePolicy="disk" recyclingKey={uri} transition={0} />
+        <Image
+          source={{ uri }}
+          style={StyleSheet.absoluteFill}
+          contentFit="contain"
+          cachePolicy="disk"
+          recyclingKey={uri}
+          transition={0}
+        />
       </Animated.View>
     </GestureDetector>
   );
