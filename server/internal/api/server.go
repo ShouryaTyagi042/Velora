@@ -18,6 +18,7 @@ type Scanner interface {
 type Deps struct {
 	Media   media.Repository
 	Library Scanner // nil disables POST /api/scan
+	Files   Files   // the library root; nil disables streaming
 }
 
 // NewHandler returns the whole API with middleware applied.
@@ -29,6 +30,10 @@ func NewHandler(d Deps) http.Handler {
 	mux.Handle("GET /api/media", HandlerE(m.list))
 	mux.Handle("GET /api/media/{id}", HandlerE(m.get))
 	mux.Handle("GET /api/media/{id}/thumbnail", HandlerE(notImplemented))
+	if d.Files != nil {
+		st := &streamHandlers{repo: d.Media, files: d.Files}
+		mux.Handle("GET /api/media/{id}/stream", HandlerE(st.stream)) // GET also matches HEAD
+	}
 	if d.Library != nil {
 		mux.Handle("POST /api/scan", HandlerE(scanHandler(d.Library)))
 	}

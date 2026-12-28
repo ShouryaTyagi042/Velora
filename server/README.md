@@ -56,6 +56,7 @@ Every response carries `X-Request-ID`. Errors share one envelope:
 | `GET /api/media?kind=video\|comic&actor=<name>` | `{"items":[Media]}` sorted by title; `400` on a bad `kind` or empty `actor` |
 | `GET /api/media/{id}` | `Media`, or `404` |
 | `GET /api/media/{id}/thumbnail` | `501` (until M9) |
+| `GET\|HEAD /api/media/{id}/stream` | the video file: `200`, `206` + `Content-Range` for `Range`, `416` past the end, `304` on `If-Modified-Since`; `400` for a comic |
 | `POST /api/scan` | `{"found","warnings","durationMs"}` — rescans now, synchronously |
 
 `Ctrl-C` / `SIGTERM` stops accepting connections and drains in-flight requests for up to 10 s.

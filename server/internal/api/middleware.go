@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"io"
 	"log/slog"
 	"net/http"
 	"runtime/debug"
@@ -67,6 +68,23 @@ func (w *statusWriter) Write(b []byte) (int, error) {
 	return n, err
 }
 
+// ReadFrom keeps the sendfile fast path: io.Copy from a file into the real connection
+// would otherwise go through this wrapper's Write, 32 KB at a time in user space.
+func (w *statusWriter) ReadFrom(r io.Reader) (int64, error) {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	var n int64
+	var err error
+	if rf, ok := w.ResponseWriter.(io.ReaderFrom); ok {
+		n, err = rf.ReadFrom(r)
+	} else {
+		n, err = io.Copy(struct{ io.Writer }{w.ResponseWriter}, r)
+	}
+	w.bytes += n
+	return n, err
+}
+
 // Unwrap lets http.ResponseController reach Flush and deadlines on the real writer.
 func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
@@ -79,7 +97,14 @@ func Logging(next http.Handler) http.Handler {
 		if sw.status == 0 {
 			sw.status = http.StatusOK
 		}
-		slog.Info("request",
+		level := slog.LevelInfo
+		aborted := r.Context().Err() != nil
+		if aborted {
+			// A player that seeks closes the old connection mid-body. That is normal, not an error.
+			level = slog.LevelDebug
+		}
+		slog.Log(r.Context(), level, "request",
+			"aborted", aborted,
 			"method", r.Method,
 			"path", r.URL.Path,
 			"status", sw.status,

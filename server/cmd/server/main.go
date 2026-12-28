@@ -37,15 +37,21 @@ func run() error {
 		return fmt.Errorf("VELORA_MEDIA_DIR %q is not a readable directory: %v", mediaDir, err)
 	}
 
+	root, err := os.OpenRoot(mediaDir)
+	if err != nil {
+		return fmt.Errorf("open media dir: %w", err)
+	}
+	defer root.Close()
+
 	repo := memstore.New()
-	lib := &library.Library{FS: os.DirFS(mediaDir), Store: repo}
+	lib := &library.Library{FS: root.FS(), Store: repo}
 	if _, err := lib.Scan(ctx); err != nil {
 		return fmt.Errorf("startup scan: %w", err)
 	}
 
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           api.NewHandler(api.Deps{Media: repo, Library: lib}),
+		Handler:           api.NewHandler(api.Deps{Media: repo, Library: lib, Files: root}),
 		ReadHeaderTimeout: 5 * time.Second,   // Slowloris: a silent client can't hold a goroutine forever
 		IdleTimeout:       120 * time.Second, // keep-alive connections don't live forever
 		// No WriteTimeout: a film streams for hours.
