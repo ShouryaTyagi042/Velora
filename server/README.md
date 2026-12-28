@@ -21,9 +21,20 @@ make fmt vet  # gofmt + go vet
 | `VELORA_MEDIA_DIR` | — (required) | the library root. Scanned at startup and on `POST /api/scan`. |
 | `VELORA_DATABASE_URL` | — (required) | PostgreSQL DSN, e.g. `postgres:///velora?sslmode=disable`. Never logged. |
 | `VELORA_MIGRATE` | on | run migrations at startup; `0` to skip and use `velora-server migrate` |
+| `VELORA_CACHE_DIR` | OS cache dir + `/velora` | generated files: `thumbs/`, later `previews/`, `shorts/`. Safe to delete; regenerated. |
+| `VELORA_WORKERS` | `4` | extraction concurrency (ADR 010) |
 | `VELORA_TEST_DSN` | unset | integration-test database (wiped each run); unset → Postgres tests skip |
 
 Copy `.env.example` to `.env`; the Makefile loads it.
+
+## Metadata and thumbnails
+
+Needs `ffmpeg` and `ffprobe` on `PATH` (`brew install ffmpeg`); without them the server runs and
+thumbnails stay pending. After each scan (and every minute as a fallback) an extraction round
+probes new or changed videos with ffprobe and grabs a frame at 10% with ffmpeg, `VELORA_WORKERS`
+at a time. Results are keyed on the file's mod time, so unchanged files are never re-done; a file
+ffmpeg can't read is retried at most 3 times per version. Media JSON gains `video`
+(`durationMs`, `width`, `height`, `codec`, `fps`, `hasThumbnail`) and `version` (for `?v=`).
 
 ## Database
 
@@ -70,7 +81,7 @@ Every response carries `X-Request-ID`. Errors share one envelope:
 | `GET /health` | `{"status":"ok"}` |
 | `GET /api/media?kind=video\|comic&actor=<name>` | `{"items":[Media]}` sorted by title; `400` on a bad `kind` or empty `actor` |
 | `GET /api/media/{id}` | `Media`, or `404` |
-| `GET /api/media/{id}/thumbnail` | `501` (until M9) |
+| `GET /api/media/{id}/thumbnail?v=` | JPEG for a video (`202` + `Retry-After` while extraction is pending), page 1 for a comic; immutable with the current `v` |
 | `GET\|HEAD /api/media/{id}/stream` | the video file: `200`, `206` + `Content-Range` for `Range`, `416` past the end, `304` on `If-Modified-Since`; `400` for a comic |
 | `GET /api/media/{id}/pages` | `{"pageCount","version"}` for a comic; `404` otherwise |
 | `GET /api/media/{id}/pages/{n}?v=` | page `n` (1-based) as an image; `immutable` when `v` is the current version; `400` junk `n`, `404` out of range |

@@ -10,10 +10,15 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"strconv"
+	"sync"
 	"syscall"
 	"time"
 
 	"github.com/ShouryaTyagi042/Velora/server/internal/api"
+	"github.com/ShouryaTyagi042/Velora/server/internal/extractor"
+	"github.com/ShouryaTyagi042/Velora/server/internal/ffmpeg"
 	"github.com/ShouryaTyagi042/Velora/server/internal/library"
 	"github.com/ShouryaTyagi042/Velora/server/internal/postgres"
 	"github.com/ShouryaTyagi042/Velora/server/migrations"
@@ -86,15 +91,46 @@ func run() error {
 		}
 	}
 
+	cacheDir, err := cacheDirFromEnv()
+	if err != nil {
+		return err
+	}
+	cache, err := os.OpenRoot(cacheDir)
+	if err != nil {
+		return fmt.Errorf("open cache dir: %w", err)
+	}
+	defer cache.Close()
+
 	repo := postgres.NewMediaRepo(db)
+
+	// Background work gets its own context: cancelled after the HTTP server has drained,
+	// so in-flight requests finish first and ffmpeg children die before the DB closes.
+	jobsCtx, cancelJobs := context.WithCancel(context.Background())
+	defer cancelJobs()
+	var jobs sync.WaitGroup
+
+	var ext *extractor.Extractor
+	tools, err := ffmpeg.Find()
+	if err != nil {
+		slog.Warn("metadata extraction disabled; thumbnails stay pending", "err", err)
+	} else {
+		absMedia, _ := filepath.Abs(mediaDir)
+		ext = &extractor.Extractor{Store: repo, Tools: tools, MediaDir: absMedia, CacheDir: cacheDir,
+			Workers: envInt("VELORA_WORKERS", 4)}
+		jobs.Go(func() { ext.Run(jobsCtx) })
+	}
+
 	lib := &library.Library{FS: root.FS(), Store: repo}
+	if ext != nil {
+		lib.OnScanned = ext.Wake
+	}
 	if _, err := lib.Scan(ctx); err != nil {
 		return fmt.Errorf("startup scan: %w", err)
 	}
 
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           api.NewHandler(api.Deps{Media: repo, Library: lib, Files: root}),
+		Handler:           api.NewHandler(api.Deps{Media: repo, Library: lib, Files: root, Cache: cache}),
 		ReadHeaderTimeout: 5 * time.Second,   // Slowloris: a silent client can't hold a goroutine forever
 		IdleTimeout:       120 * time.Second, // keep-alive connections don't live forever
 		// No WriteTimeout: a film streams for hours.
@@ -121,8 +157,34 @@ func run() error {
 	if err := <-errc; !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
+	cancelJobs()
+	jobs.Wait()
 	slog.Info("stopped")
 	return nil
+}
+
+// cacheDirFromEnv returns VELORA_CACHE_DIR, defaulting to the OS cache dir + /velora.
+func cacheDirFromEnv() (string, error) {
+	dir := os.Getenv("VELORA_CACHE_DIR")
+	if dir == "" {
+		base, err := os.UserCacheDir()
+		if err != nil {
+			return "", errors.New("VELORA_CACHE_DIR is not set and there is no user cache dir")
+		}
+		dir = filepath.Join(base, "velora")
+	}
+	dir, err := filepath.Abs(dir)
+	if err != nil {
+		return "", err
+	}
+	return dir, os.MkdirAll(dir, 0o755)
+}
+
+func envInt(key string, def int) int {
+	if v, err := strconv.Atoi(os.Getenv(key)); err == nil && v > 0 {
+		return v
+	}
+	return def
 }
 
 func envOr(key, def string) string {

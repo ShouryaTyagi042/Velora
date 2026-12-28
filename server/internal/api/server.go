@@ -19,6 +19,7 @@ type Deps struct {
 	Media   media.Repository
 	Library Scanner // nil disables POST /api/scan
 	Files   Files   // the library root; nil disables streaming
+	Cache   Files   // the cache root (thumbnails, previews, shorts)
 }
 
 // NewHandler returns the whole API with middleware applied.
@@ -29,7 +30,6 @@ func NewHandler(d Deps) http.Handler {
 	m := &mediaHandlers{repo: d.Media}
 	mux.Handle("GET /api/media", HandlerE(m.list))
 	mux.Handle("GET /api/media/{id}", HandlerE(m.get))
-	mux.Handle("GET /api/media/{id}/thumbnail", HandlerE(notImplemented))
 
 	a := &actorHandlers{repo: d.Media}
 	mux.Handle("GET /api/actors", HandlerE(a.list))
@@ -41,6 +41,8 @@ func NewHandler(d Deps) http.Handler {
 		ch := &comicHandlers{repo: d.Media, files: d.Files}
 		mux.Handle("GET /api/media/{id}/pages", HandlerE(ch.pages))
 		mux.Handle("GET /api/media/{id}/pages/{n}", HandlerE(ch.page))
+		th := &thumbHandlers{repo: d.Media, cache: d.Cache, comics: ch}
+		mux.Handle("GET /api/media/{id}/thumbnail", HandlerE(th.thumbnail))
 	}
 	if d.Library != nil {
 		mux.Handle("POST /api/scan", HandlerE(scanHandler(d.Library)))
@@ -52,10 +54,6 @@ func NewHandler(d Deps) http.Handler {
 func health(w http.ResponseWriter, r *http.Request) error {
 	respondJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	return nil
-}
-
-func notImplemented(w http.ResponseWriter, r *http.Request) error {
-	return &Error{Status: http.StatusNotImplemented, Code: "not_implemented", Message: "not implemented yet"}
 }
 
 // scanHandler runs a scan inside the request. Synchronous until M13 makes it a job.

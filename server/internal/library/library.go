@@ -27,6 +27,8 @@ type Report struct {
 type Library struct {
 	FS    fs.FS
 	Store media.Syncer
+	// OnScanned runs after every successful scan (main wakes the extractor here).
+	OnScanned func()
 
 	mu sync.Mutex // one scan at a time; a second caller waits rather than racing the first
 }
@@ -55,6 +57,9 @@ func (l *Library) Scan(ctx context.Context) (Report, error) {
 		"warnings", len(rep.Warnings), "duration_ms", rep.Millis)
 	for _, w := range rep.Warnings {
 		slog.Warn("scan", "warning", w)
+	}
+	if l.OnScanned != nil {
+		l.OnScanned()
 	}
 	return rep, nil
 }

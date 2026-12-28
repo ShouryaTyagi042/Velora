@@ -1,0 +1,200 @@
+// Package ffmpeg runs ffprobe and ffmpeg as child processes. Every call takes a context and
+// uses exec.CommandContext, so cancelling a job (or SIGTERM) kills the child: no orphans.
+// Inputs are passed as "file:" URLs so a filename can never be read as an option or a
+// protocol (a title starting with "-", or containing "http:").
+package ffmpeg
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Tools holds resolved binary paths. Use Find to build one.
+type Tools struct {
+	FFmpeg  string
+	FFprobe string
+	// Nice, when > 0, runs children under `nice -n Nice` so a big extraction can't starve
+	// the request path (M17).
+	Nice int
+}
+
+// Find resolves ffmpeg and ffprobe on PATH once, at startup.
+func Find() (Tools, error) {
+	ff, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		return Tools{}, fmt.Errorf("ffmpeg not found on PATH: %w", err)
+	}
+	fp, err := exec.LookPath("ffprobe")
+	if err != nil {
+		return Tools{}, fmt.Errorf("ffprobe not found on PATH: %w", err)
+	}
+	return Tools{FFmpeg: ff, FFprobe: fp}, nil
+}
+
+func input(path string) string {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		abs = path
+	}
+	return "file:" + abs
+}
+
+// limitedBuffer keeps the last bytes of stderr: enough to explain a failure, never unbounded.
+type limitedBuffer struct {
+	buf bytes.Buffer
+	max int
+}
+
+func (b *limitedBuffer) Write(p []byte) (int, error) {
+	n := len(p)
+	b.buf.Write(p)
+	if over := b.buf.Len() - b.max; over > 0 {
+		b.buf.Next(over)
+	}
+	return n, nil
+}
+
+func (t Tools) run(ctx context.Context, bin string, args ...string) ([]byte, error) {
+	if t.Nice > 0 {
+		args = append([]string{"-n", strconv.Itoa(t.Nice), bin}, args...)
+		bin = "nice"
+	}
+	cmd := exec.CommandContext(ctx, bin, args...)
+	cmd.Stdin = nil
+	var stdout bytes.Buffer
+	stderr := &limitedBuffer{max: 4 << 10}
+	cmd.Stdout, cmd.Stderr = &stdout, stderr
+	cmd.WaitDelay = 2 * time.Second // after a kill, don't wait forever on inherited pipes
+	if err := cmd.Run(); err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		msg := strings.TrimSpace(stderr.buf.String())
+		if msg == "" {
+			msg = err.Error()
+		}
+		return nil, fmt.Errorf("%s: %s", filepath.Base(bin), msg)
+	}
+	return stdout.Bytes(), nil
+}
+
+// Probe is what ffprobe reports about a video's first video stream.
+type Probe struct {
+	Duration time.Duration
+	Width    int
+	Height   int
+	Codec    string
+	FPS      float64
+}
+
+type probeJSON struct {
+	Format struct {
+		Duration string `json:"duration"`
+	} `json:"format"`
+	Streams []struct {
+		CodecName    string `json:"codec_name"`
+		Width        int    `json:"width"`
+		Height       int    `json:"height"`
+		AvgFrameRate string `json:"avg_frame_rate"`
+		Duration     string `json:"duration"`
+	} `json:"streams"`
+}
+
+// Probe reads container and stream metadata without decoding frames.
+func (t Tools) Probe(ctx context.Context, path string) (Probe, error) {
+	out, err := t.run(ctx, t.FFprobe, "-v", "error", "-print_format", "json",
+		"-show_entries", "format=duration:stream=codec_name,width,height,avg_frame_rate,duration",
+		"-select_streams", "v:0", input(path))
+	if err != nil {
+		return Probe{}, err
+	}
+	var pj probeJSON
+	if err := json.Unmarshal(out, &pj); err != nil {
+		return Probe{}, fmt.Errorf("ffprobe output: %w", err)
+	}
+	if len(pj.Streams) == 0 {
+		return Probe{}, errors.New("no video stream")
+	}
+	s := pj.Streams[0]
+	d := parseSeconds(pj.Format.Duration)
+	if d == 0 {
+		d = parseSeconds(s.Duration)
+	}
+	if d <= 0 {
+		return Probe{}, errors.New("unknown duration")
+	}
+	return Probe{Duration: d, Width: s.Width, Height: s.Height, Codec: s.CodecName, FPS: parseRate(s.AvgFrameRate)}, nil
+}
+
+func parseSeconds(s string) time.Duration {
+	f, err := strconv.ParseFloat(s, 64)
+	if err != nil || f < 0 {
+		return 0
+	}
+	return time.Duration(f * float64(time.Second))
+}
+
+// parseRate turns "24000/1001" into 23.976.
+func parseRate(s string) float64 {
+	num, den, ok := strings.Cut(s, "/")
+	if !ok {
+		f, _ := strconv.ParseFloat(s, 64)
+		return f
+	}
+	n, err1 := strconv.ParseFloat(num, 64)
+	d, err2 := strconv.ParseFloat(den, 64)
+	if err1 != nil || err2 != nil || d == 0 {
+		return 0
+	}
+	return n / d
+}
+
+// Thumbnail writes one JPEG frame at `at` to dst, scaled to `width` pixels wide.
+// `-ss` before `-i` seeks by keyframe in the container (fast) instead of decoding up to `at`.
+// It writes a temp file and renames it, so a reader never sees half a JPEG.
+func (t Tools) Thumbnail(ctx context.Context, src, dst string, at time.Duration, width int) error {
+	return t.atomicWrite(dst, ".jpg", func(tmp string) error {
+		_, err := t.run(ctx, t.FFmpeg, "-nostdin", "-hide_banner", "-loglevel", "error",
+			"-ss", seconds(at), "-i", input(src),
+			"-frames:v", "1", "-vf", fmt.Sprintf("scale=%d:-2", width), "-q:v", "4",
+			"-y", input(tmp))
+		return err
+	})
+}
+
+func seconds(d time.Duration) string {
+	return strconv.FormatFloat(d.Seconds(), 'f', 3, 64)
+}
+
+// atomicWrite runs produce with a temp path next to dst, then renames it into place.
+func (t Tools) atomicWrite(dst, ext string, produce func(tmp string) error) error {
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(filepath.Dir(dst), ".tmp-*"+ext)
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	f.Close()
+	defer os.Remove(tmp) // no-op after a successful rename
+	if err := produce(tmp); err != nil {
+		return err
+	}
+	if fi, err := os.Stat(tmp); err != nil || fi.Size() == 0 {
+		return errors.New("ffmpeg produced no output")
+	}
+	if err := os.Chmod(tmp, 0o644); err != nil { // CreateTemp makes 0600
+		return err
+	}
+	return os.Rename(tmp, dst)
+}

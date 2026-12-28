@@ -9,20 +9,11 @@ import { ActorChip } from '@/components/ActorChip';
 import { Button } from '@/components/Button';
 import { ErrorView } from '@/components/ErrorView';
 import { Loading } from '@/components/Loading';
+import { Poster } from '@/components/Poster';
 import { Text } from '@/components/Text';
+import { formatBytes, formatDuration } from '@/format';
 import { useAsync } from '@/hooks/useAsync';
 import { hitTarget, radius, space, typography, useColors } from '@/theme/theme';
-
-export function formatBytes(n: number): string {
-  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-  let i = 0;
-  let v = n;
-  while (v >= 1024 && i < units.length - 1) {
-    v /= 1024;
-    i++;
-  }
-  return `${v.toFixed(v < 10 && i > 0 ? 1 : 0)} ${units[i]}`;
-}
 
 function errorText(e: unknown): string {
   return e instanceof ApiError || e instanceof Error ? e.message : String(e);
@@ -96,16 +87,19 @@ function Details({ m: initial }: { m: Media }) {
   const isVideo = m.kind === 'video';
   return (
     <ScrollView style={{ backgroundColor: c.bg }} contentContainerStyle={[styles.content, { paddingTop: insets.top + 56 }]}>
-      <View style={[styles.poster, { aspectRatio: isVideo ? 16 / 9 : 2 / 3, backgroundColor: c.surfaceAlt }]}>
-        <Text variant="largeTitle" muted>
-          {isVideo ? '▶' : '▤'}
-        </Text>
-      </View>
+      <Poster media={m} large style={styles.poster} />
       <Text variant="title" accessibilityRole="header">
         {m.title}
       </Text>
       <Text muted>
-        {isVideo ? 'Video' : `Comic · ${m.comic?.pageCount ?? 0} pages`} · {formatBytes(m.sizeBytes)}
+        {[
+          isVideo ? 'Video' : `Comic · ${m.comic?.pageCount ?? 0} pages`,
+          m.video && formatDuration(m.video.durationMs),
+          m.video && m.video.height > 0 && `${m.video.width}×${m.video.height}`,
+          formatBytes(m.sizeBytes),
+        ]
+          .filter(Boolean)
+          .join(' · ')}
       </Text>
       {isVideo && <ActorEditor m={m} onChange={setM} />}
       <Button
@@ -129,7 +123,7 @@ export default function MediaDetails() {
 
 const styles = StyleSheet.create({
   content: { padding: space.lg, gap: space.md },
-  poster: { width: '100%', borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center' },
+  poster: { borderRadius: radius.lg },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   editor: { gap: space.sm },
   addRow: { flexDirection: 'row', gap: space.sm, alignItems: 'center' },

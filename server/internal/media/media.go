@@ -4,7 +4,9 @@ package media
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"strconv"
 	"time"
 )
 
@@ -42,6 +44,25 @@ type ComicMeta struct {
 	Pages     []string `json:"-"` // natural-sorted page filenames; clients address pages by number
 }
 
+// VideoMeta comes from ffprobe; nil until extraction has run.
+type VideoMeta struct {
+	DurationMs   int64   `json:"durationMs"`
+	Width        int     `json:"width"`
+	Height       int     `json:"height"`
+	Codec        string  `json:"codec"`
+	FPS          float64 `json:"fps"`
+	HasThumbnail bool    `json:"hasThumbnail"`
+	ThumbPath    string  `json:"-"` // relative to the cache dir
+}
+
+// PendingVideo is a video whose metadata is missing or older than its file.
+type PendingVideo struct {
+	ID          string
+	Fingerprint string
+	RelPath     string
+	ModTime     time.Time
+}
+
 // Media is one item in the library. It is flat on purpose (ADR 002): kind-specific
 // metadata hangs off it as optional pointers, nil for the other kind.
 type Media struct {
@@ -56,6 +77,22 @@ type Media struct {
 	AddedAt     time.Time  `json:"addedAt"`
 	Actors      []ActorTag `json:"actors,omitempty"`
 	Comic       *ComicMeta `json:"comic,omitempty"`
+	Video       *VideoMeta `json:"video,omitempty"`
+}
+
+// Version changes whenever the item's source file (a comic: its newest page) changes. Clients
+// put it in ?v= on thumbnail, page and preview URLs, which are then cacheable forever.
+func (m Media) Version() string {
+	return strconv.FormatInt(m.ModTime.UnixMilli(), 10)
+}
+
+// MarshalJSON adds the computed "version" field, so every response carries it.
+func (m Media) MarshalJSON() ([]byte, error) {
+	type plain Media // no methods: no recursion
+	return json.Marshal(struct {
+		plain
+		Version string `json:"version"`
+	}{plain(m), m.Version()})
 }
 
 // IDFor returns the fingerprint of a library-relative path (ADR 004): the same path always

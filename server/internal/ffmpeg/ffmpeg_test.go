@@ -1,0 +1,73 @@
+package ffmpeg
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+// fixture generates a 4-second test video with ffmpeg itself: no binary files in git.
+func fixture(t *testing.T) (Tools, string) {
+	t.Helper()
+	tools, err := Find()
+	if err != nil {
+		t.Skip(err)
+	}
+	dir := t.TempDir()
+	src := filepath.Join(dir, "-tricky name: http.mp4") // must not be read as an option or URL
+	cmd := exec.Command(tools.FFmpeg, "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=25",
+		"-t", "4", "-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "ultrafast", "-y", "file:"+src)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("make fixture: %v %s", err, out)
+	}
+	return tools, src
+}
+
+func TestProbeAndThumbnail(t *testing.T) {
+	tools, src := fixture(t)
+	ctx := context.Background()
+
+	p, err := tools.Probe(ctx, src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Width != 320 || p.Height != 240 || p.Codec != "h264" || p.FPS != 25 || p.Duration < 3900*time.Millisecond || p.Duration > 4100*time.Millisecond {
+		t.Fatalf("probe = %+v", p)
+	}
+
+	dst := filepath.Join(t.TempDir(), "thumbs", "x.jpg")
+	if err := tools.Thumbnail(ctx, src, dst, 2*time.Second, 160); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Stat(dst); err != nil || fi.Size() == 0 {
+		t.Fatalf("thumbnail: %v", err)
+	}
+	if left, _ := filepath.Glob(filepath.Join(filepath.Dir(dst), ".tmp-*")); len(left) != 0 {
+		t.Fatalf("temp files left: %v", left)
+	}
+}
+
+func TestProbeErrors(t *testing.T) {
+	tools, _ := fixture(t)
+	junk := filepath.Join(t.TempDir(), "junk.mp4")
+	os.WriteFile(junk, []byte("not a video"), 0o644)
+	if _, err := tools.Probe(context.Background(), junk); err == nil {
+		t.Fatal("probe of junk succeeded")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := tools.Probe(ctx, junk); err != context.Canceled {
+		t.Fatalf("cancelled probe err = %v", err)
+	}
+}
+
+func TestParseRate(t *testing.T) {
+	for in, want := range map[string]float64{"24/1": 24, "30000/1001": 30000.0 / 1001, "0/0": 0, "25": 25, "x": 0} {
+		if got := parseRate(in); got != want {
+			t.Errorf("parseRate(%q) = %v", in, got)
+		}
+	}
+}

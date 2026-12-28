@@ -15,6 +15,18 @@ export type Media = {
   addedAt: string; // RFC 3339
   actors?: ActorTag[];
   comic?: { pageCount: number };
+  video?: VideoMeta;
+  /** Changes when the source file changes; goes in ?v= so image URLs cache forever. */
+  version: string;
+};
+
+export type VideoMeta = {
+  durationMs: number;
+  width: number;
+  height: number;
+  codec: string;
+  fps: number;
+  hasThumbnail: boolean;
 };
 
 export type MediaList = { items: Media[] };
@@ -47,3 +59,9 @@ export const getPages = (id: string, r?: RequestOptions) =>
 /** Page n (1-based). The version makes the URL immutable, so each page downloads once. */
 export const pageUrl = (id: string, n: number, version: string) =>
   `${baseUrl}/api/media/${encodeURIComponent(id)}/pages/${n}?v=${encodeURIComponent(version)}`;
+
+/** The poster image, or undefined while a video's extraction hasn't produced one yet. */
+export const thumbnailUrl = (m: Media) =>
+  m.kind === 'video' && !m.video?.hasThumbnail
+    ? undefined
+    : `${baseUrl}/api/media/${encodeURIComponent(m.id)}/thumbnail?v=${encodeURIComponent(m.version)}`;
