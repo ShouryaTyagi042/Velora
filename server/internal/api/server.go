@@ -10,6 +10,7 @@ import (
 	"github.com/ShouryaTyagi042/Velora/server/internal/jobs"
 	"github.com/ShouryaTyagi042/Velora/server/internal/library"
 	"github.com/ShouryaTyagi042/Velora/server/internal/media"
+	"github.com/ShouryaTyagi042/Velora/server/internal/metrics"
 	"github.com/ShouryaTyagi042/Velora/server/internal/progress"
 )
 
@@ -21,13 +22,14 @@ type Scanner interface {
 // Deps is everything the handlers need. main builds it; tests build it with memstore.
 type Deps struct {
 	Media    media.Repository
-	Library  Scanner        // nil disables POST /api/scan
-	Jobs     *jobs.Registry // scans run as jobs here; nil runs them inside the request
-	Files    Files          // the library root; nil disables streaming
-	Cache    Files          // the cache root (thumbnails, previews, shorts)
-	Progress progress.Store // nil disables progress endpoints
-	Auth     *auth.Service  // nil: no authentication (tests only — main always sets it)
-	Shorts   ShortsStore    // nil disables the shorts endpoints
+	Library  Scanner           // nil disables POST /api/scan
+	Jobs     *jobs.Registry    // scans run as jobs here; nil runs them inside the request
+	Files    Files             // the library root; nil disables streaming
+	Cache    Files             // the cache root (thumbnails, previews, shorts)
+	Progress progress.Store    // nil disables progress endpoints
+	Auth     *auth.Service     // nil: no authentication (tests only — main always sets it)
+	Shorts   ShortsStore       // nil disables the shorts endpoints
+	Metrics  *metrics.Registry // nil disables /metrics and request metrics
 	// TrustProxy reads the client IP from X-Forwarded-For (behind Caddy, M16).
 	TrustProxy bool
 }
@@ -78,6 +80,10 @@ func NewHandler(d Deps) http.Handler {
 	}
 
 	mws := []Middleware{RequestID, Logging, Recover}
+	if d.Metrics != nil {
+		mux.Handle("GET /metrics", loopbackOnly(d.TrustProxy, d.Metrics.Handler()))
+		mws = []Middleware{RequestID, Metrics(d.Metrics), Logging, Recover}
+	}
 	if d.Auth != nil {
 		ah := &authHandlers{svc: d.Auth, limiter: NewRateLimiter(10, 5), trustProxy: d.TrustProxy}
 		mux.Handle("POST /api/auth/login", HandlerE(ah.login))
@@ -85,7 +91,7 @@ func NewHandler(d Deps) http.Handler {
 		mux.Handle("GET /api/auth/me", HandlerE(ah.me))
 		mws = append(mws, RequireUser(d.Auth))
 	}
-	return Chain(mux, mws...)
+	return Chain(capturePattern(mux), mws...)
 }
 
 func health(w http.ResponseWriter, r *http.Request) error {

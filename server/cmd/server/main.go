@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/http/pprof"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -22,12 +23,15 @@ import (
 	"github.com/ShouryaTyagi042/Velora/server/internal/ffmpeg"
 	"github.com/ShouryaTyagi042/Velora/server/internal/jobs"
 	"github.com/ShouryaTyagi042/Velora/server/internal/library"
+	vlog "github.com/ShouryaTyagi042/Velora/server/internal/log"
+	"github.com/ShouryaTyagi042/Velora/server/internal/metrics"
 	"github.com/ShouryaTyagi042/Velora/server/internal/postgres"
 	"github.com/ShouryaTyagi042/Velora/server/internal/shorts"
 	"github.com/ShouryaTyagi042/Velora/server/migrations"
 )
 
 func main() {
+	vlog.FromEnv()
 	var err error
 	if len(os.Args) > 1 && os.Args[1] == "migrate" {
 		err = runMigrate()
@@ -151,6 +155,12 @@ func run() error {
 		})
 	}
 
+	reg := metrics.New()
+	registerMetrics(reg, db, registry, ext, mediaDir, cacheDir)
+	if os.Getenv("VELORA_PPROF") == "1" {
+		loops.Go(func() { servePprof(jobsCtx) })
+	}
+
 	srv := &http.Server{
 		Addr: addr,
 		Handler: api.NewHandler(api.Deps{
@@ -158,6 +168,7 @@ func run() error {
 			Progress:   postgres.NewProgressRepo(db),
 			Auth:       &auth.Service{Store: postgres.NewAuthRepo(db)},
 			Shorts:     repo,
+			Metrics:    reg,
 			TrustProxy: os.Getenv("VELORA_TRUSTED_PROXY") == "1",
 		}),
 		ReadHeaderTimeout: 5 * time.Second,   // Slowloris: a silent client can't hold a goroutine forever
@@ -193,6 +204,52 @@ func run() error {
 	loops.Wait()
 	slog.Info("stopped")
 	return nil
+}
+
+func registerMetrics(reg *metrics.Registry, db *sql.DB, jobs *jobs.Registry, ext *extractor.Extractor, mediaDir, cacheDir string) {
+	reg.Samples("velora_db_connections", "Database pool connections by state.", "gauge", func() []metrics.Sample {
+		st := db.Stats()
+		return []metrics.Sample{
+			{Labels: map[string]string{"state": "open"}, Value: float64(st.OpenConnections)},
+			{Labels: map[string]string{"state": "in_use"}, Value: float64(st.InUse)},
+			{Labels: map[string]string{"state": "idle"}, Value: float64(st.Idle)},
+		}
+	})
+	reg.Counter("velora_db_wait_total", "Times a query waited for a free connection.", func() float64 { return float64(db.Stats().WaitCount) })
+	reg.Counter("velora_db_wait_seconds_total", "Time spent waiting for a connection.", func() float64 { return db.Stats().WaitDuration.Seconds() })
+	reg.Gauge("velora_jobs_running", "Background jobs running.", func() float64 { return float64(jobs.Running()) })
+	if ext != nil {
+		reg.Counter("velora_extract_done_total", "Videos extracted.", func() float64 { return float64(ext.Done.Load()) })
+		reg.Counter("velora_extract_failed_total", "Extraction failures.", func() float64 { return float64(ext.Failed.Load()) })
+	}
+	reg.Samples("velora_disk_free_bytes", "Free space where media and generated files live.", "gauge", func() []metrics.Sample {
+		var out []metrics.Sample
+		for name, dir := range map[string]string{"media": mediaDir, "cache": cacheDir} {
+			if n, err := metrics.DiskFree(dir); err == nil {
+				out = append(out, metrics.Sample{Labels: map[string]string{"dir": name}, Value: float64(n)})
+			}
+		}
+		return out
+	})
+}
+
+// servePprof exposes net/http/pprof on localhost only, while VELORA_PPROF=1.
+func servePprof(ctx context.Context) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/debug/pprof/", pprof.Index)
+	mux.HandleFunc("/debug/pprof/cmdline", pprof.Cmdline)
+	mux.HandleFunc("/debug/pprof/profile", pprof.Profile)
+	mux.HandleFunc("/debug/pprof/symbol", pprof.Symbol)
+	mux.HandleFunc("/debug/pprof/trace", pprof.Trace)
+	srv := &http.Server{Addr: "127.0.0.1:6060", Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	go func() {
+		<-ctx.Done()
+		srv.Close()
+	}()
+	slog.Info("pprof listening", "addr", srv.Addr)
+	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		slog.Error("pprof", "err", err)
+	}
 }
 
 // cacheDirFromEnv returns VELORA_CACHE_DIR, defaulting to the OS cache dir + /velora.

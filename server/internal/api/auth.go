@@ -65,7 +65,8 @@ func (h *authHandlers) me(w http.ResponseWriter, r *http.Request) error {
 
 // publicPaths need no session.
 func public(r *http.Request) bool {
-	return r.URL.Path == "/health" || (r.Method == http.MethodPost && r.URL.Path == "/api/auth/login")
+	// /metrics guards itself (loopback only): a Prometheus scraper has no session.
+	return r.URL.Path == "/health" || r.URL.Path == "/metrics" || (r.Method == http.MethodPost && r.URL.Path == "/api/auth/login")
 }
 
 // RequireUser rejects requests without a valid session (except public paths) and puts the

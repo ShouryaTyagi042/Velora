@@ -1,0 +1,57 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: velora
+          POSTGRES_PASSWORD: velora
+          POSTGRES_DB: velora_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U velora" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      VELORA_TEST_DSN: postgres://velora:velora@localhost:5432/velora_test?sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - name: ffmpeg (metadata, preview and shorts tests generate their own fixtures)
+        run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+      - run: go vet ./...
+      - name: tests (race detector, Postgres integration)
+        run: go test -race -count=1 ./...
+      - run: go build ./cmd/... ./bench/...
+
+  mobile:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      EXPO_PUBLIC_API_URL: http://localhost:8080
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npx expo lint

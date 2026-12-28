@@ -27,6 +27,8 @@ make fmt vet  # gofmt + go vet
 | `VELORA_RESCAN_INTERVAL` | off | e.g. `1h`: rescan periodically as well as on demand |
 | `VELORA_TRUSTED_PROXY` | off | `1` behind a reverse proxy you control: client IP from `X-Forwarded-For` (rate limits) |
 | `SHORTS_CLIPS_PER_VIDEO` / `SHORTS_CLIP_MS` | `3` / `30000` | shorts per film and their length (ADR 015) |
+| `VELORA_LOG_FORMAT` / `VELORA_LOG_LEVEL` | `json` / `info` | `text` for a terminal; `debug` shows client aborts and 4xx causes |
+| `VELORA_PPROF` | off | `1`: pprof on `127.0.0.1:6060` only |
 | `VELORA_TEST_DSN` | unset | integration-test database (wiped each run); unset → Postgres tests skip |
 
 Copy `.env.example` to `.env`; the Makefile loads it.
@@ -72,6 +74,33 @@ Scans and extraction rounds run in-process and show up in `/api/jobs` (no queue:
 re-derives pending work from the database). On `SIGTERM`: stop accepting, drain requests (10 s),
 cancel jobs (killing any ffmpeg child), wait for them, then close the database. Drill result in
 `bench/README.md`: exit 0 in 0.01 s mid-extraction, nothing orphaned or half-written.
+
+## Observability
+
+- **Logs:** one JSON object per line (`VELORA_LOG_FORMAT=text` for humans): every request with
+  method, route path, status, bytes, `Range`, duration and `request_id` (also in the
+  `X-Request-ID` response header); jobs and extraction log their ids and outcomes. Keys that look
+  like secrets (`password`, `token`, `authorization`, `dsn`, …) are redacted by the handler itself.
+- **`GET /metrics`** (Prometheus text; loopback only): requests and latency histograms per route
+  pattern, DB pool use and waits, running jobs, extraction done/failed, free disk for the media
+  and cache dirs, goroutines, heap.
+- **pprof** with `VELORA_PPROF=1`, bound to localhost.
+- **CI** (`.github/workflows/ci.yml`): gofmt, vet, `go test -race` against a Postgres service with
+  ffmpeg installed; the app's typecheck and lint.
+
+What this telemetry **can't** tell you:
+
+1. **What the phone experienced.** Server latency ends when the last byte leaves; Wi-Fi,
+   decoding, buffering stalls and dropped frames happen on the device and are invisible here.
+2. **Whether a stream was watched.** A 206 is bytes sent, not seconds seen; a player that
+   prefetches and is closed looks the same as one that played. Progress rows are the only
+   watching signal, and they are throttled and client-reported.
+3. **Why a request never arrived.** A phone that can't reach the server (wrong IP, AP isolation,
+   expired certificate, the box asleep) produces no log line and no metric.
+4. **Anything about a single bad item from the aggregates.** Routes are labelled by pattern, so
+   one broken file is a 404 among many; find it by `request_id` in the logs.
+5. **Silent wrongness.** A thumbnail of the wrong frame, a comic page out of order or a clip
+   with no audio all return 200.
 
 ## Database
 
