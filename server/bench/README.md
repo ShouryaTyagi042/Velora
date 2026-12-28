@@ -40,3 +40,20 @@ search, rare                   510µs     530µs     20
 ```
 
 Every list query was a sort of the whole visible table before 0008 (11–25 ms at 100k); after, an index seek plus LIMIT rows (0.2–0.8 ms), deep pages included. Search moves from a sequential ILIKE to the trigram index. The actor filter stays at ~5 ms (an EXISTS per candidate row) — acceptable; revisit with a join-first plan if a library gets far bigger. None of this points at Redis: the slowest query is single-digit milliseconds on a laptop, on 100× a realistic personal library (ADR 009).
+
+## Extraction workers (extractbench, 2026-12-28)
+
+```text
+10 CPUs
+workers        wall  speedup
+1            1.688s    1.00x
+2             903ms    1.87x
+4             539ms    3.13x
+8             407ms    4.14x
+```
+
+4 workers is the default: 3.1× over one; 8 adds only a third more (each ffmpeg decode is already multi-threaded) while starving the request path.
+
+## Shutdown drill (2026-12-28)
+
+40 hardlinked 235 MB films, VELORA_WORKERS=1, SIGTERM 2 s into extraction with an ffprobe child running: exit code 0 after 0.01 s; no ffmpeg/ffprobe left; no .tmp files in the cache; 20 complete video_metadata rows, no half rows, no attempts counted for the interrupted file.

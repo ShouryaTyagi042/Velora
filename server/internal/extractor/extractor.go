@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/ShouryaTyagi042/Velora/server/internal/ffmpeg"
+	"github.com/ShouryaTyagi042/Velora/server/internal/jobs"
 	"github.com/ShouryaTyagi042/Velora/server/internal/media"
 )
 
@@ -49,6 +50,8 @@ type Extractor struct {
 
 	// AfterItem, if set, is called after each successful item (M14 hooks previews/shorts here).
 	AfterItem func(ctx context.Context, p media.PendingVideo, meta media.VideoMeta)
+	// Jobs, if set, shows each round that finds work as an "extract" job with progress.
+	Jobs *jobs.Registry
 
 	wake chan struct{}
 	once sync.Once
@@ -119,23 +122,38 @@ func (e *Extractor) Round(ctx context.Context) (int, error) {
 
 	total := 0
 	start := time.Now()
+	var job *jobs.Job
+	finish := func(err error) {
+		if job != nil {
+			job.Finish(map[string]int{"items": total}, err)
+		}
+	}
 	for {
 		pending, err := e.Store.PendingVideos(ctx, e.Batch, e.MaxAttempts)
 		if err != nil {
+			finish(err)
 			return total, err
 		}
 		if len(pending) == 0 {
 			break
 		}
-		processed := e.runBatch(ctx, pending)
+		if job == nil && e.Jobs != nil {
+			job = e.Jobs.Track("extract")
+		}
+		if job != nil {
+			job.SetTotal(total + len(pending))
+		}
+		processed := e.runBatch(ctx, pending, job)
 		total += processed
 		if ctx.Err() != nil {
+			finish(ctx.Err())
 			return total, ctx.Err()
 		}
 		if processed == 0 {
 			break // every item failed to record: don't spin on the same batch
 		}
 	}
+	finish(nil)
 	if total > 0 {
 		slog.Info("extraction round done", "items", total, "workers", e.Workers, "duration_ms", time.Since(start).Milliseconds())
 	}
@@ -143,7 +161,7 @@ func (e *Extractor) Round(ctx context.Context) (int, error) {
 }
 
 // runBatch fans a batch out to e.Workers goroutines and waits for all of them.
-func (e *Extractor) runBatch(ctx context.Context, batch []media.PendingVideo) int {
+func (e *Extractor) runBatch(ctx context.Context, batch []media.PendingVideo, job *jobs.Job) int {
 	jobs := make(chan media.PendingVideo)
 	var (
 		wg        sync.WaitGroup
@@ -154,6 +172,9 @@ func (e *Extractor) runBatch(ctx context.Context, batch []media.PendingVideo) in
 			for p := range jobs {
 				if e.one(ctx, p) {
 					processed.Add(1)
+					if job != nil {
+						job.Add(1)
+					}
 				}
 			}
 		})

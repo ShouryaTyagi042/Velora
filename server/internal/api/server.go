@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/ShouryaTyagi042/Velora/server/internal/auth"
+	"github.com/ShouryaTyagi042/Velora/server/internal/jobs"
 	"github.com/ShouryaTyagi042/Velora/server/internal/library"
 	"github.com/ShouryaTyagi042/Velora/server/internal/media"
 	"github.com/ShouryaTyagi042/Velora/server/internal/progress"
@@ -21,6 +22,7 @@ type Scanner interface {
 type Deps struct {
 	Media    media.Repository
 	Library  Scanner        // nil disables POST /api/scan
+	Jobs     *jobs.Registry // scans run as jobs here; nil runs them inside the request
 	Files    Files          // the library root; nil disables streaming
 	Cache    Files          // the cache root (thumbnails, previews, shorts)
 	Progress progress.Store // nil disables progress endpoints
@@ -59,7 +61,12 @@ func NewHandler(d Deps) http.Handler {
 		mux.Handle("GET /api/media/{id}/thumbnail", HandlerE(th.thumbnail))
 	}
 	if d.Library != nil {
-		mux.Handle("POST /api/scan", HandlerE(scanHandler(d.Library)))
+		mux.Handle("POST /api/scan", HandlerE(scanHandler(d.Library, d.Jobs)))
+	}
+	if d.Jobs != nil {
+		jh := &jobHandlers{jobs: d.Jobs}
+		mux.Handle("GET /api/jobs", HandlerE(jh.list))
+		mux.Handle("GET /api/jobs/{id}", HandlerE(jh.get))
 	}
 
 	mws := []Middleware{RequestID, Logging, Recover}
@@ -78,14 +85,56 @@ func health(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// scanHandler runs a scan inside the request. Synchronous until M13 makes it a job.
-func scanHandler(lib Scanner) HandlerE {
+type scanStarted struct {
+	JobID   string `json:"jobId"`
+	Started bool   `json:"started"` // false: a scan was already running; this is its id
+}
+
+// scanHandler starts a scan as a background job and answers 202 straight away: the request no
+// longer waits for the disk walk (the M3 version blocked for the whole scan). Without a job
+// registry (tests) it scans inline and returns the report.
+func scanHandler(lib Scanner, reg *jobs.Registry) HandlerE {
 	return func(w http.ResponseWriter, r *http.Request) error {
-		rep, err := lib.Scan(r.Context())
-		if err != nil {
-			return err
+		if reg == nil {
+			rep, err := lib.Scan(r.Context())
+			if err != nil {
+				return err
+			}
+			respondJSON(w, http.StatusOK, rep)
+			return nil
 		}
-		respondJSON(w, http.StatusOK, rep)
+		job, started := reg.StartOnce("scan", func(ctx context.Context, j *jobs.Job) (any, error) {
+			rep, err := lib.Scan(ctx)
+			if err != nil {
+				return nil, err
+			}
+			j.SetTotal(rep.Found)
+			j.Add(rep.Found)
+			return rep, nil
+		})
+		w.Header().Set("Location", "/api/jobs/"+job.ID)
+		respondJSON(w, http.StatusAccepted, scanStarted{JobID: job.ID, Started: started})
 		return nil
 	}
+}
+
+type jobHandlers struct{ jobs *jobs.Registry }
+
+type jobList struct {
+	Items []jobs.Snapshot `json:"items"`
+}
+
+func (h *jobHandlers) list(w http.ResponseWriter, r *http.Request) error {
+	respondJSON(w, http.StatusOK, jobList{Items: h.jobs.List()})
+	return nil
+}
+
+func (h *jobHandlers) get(w http.ResponseWriter, r *http.Request) error {
+	s, ok := h.jobs.Get(r.PathValue("id"))
+	if !ok {
+		return notFound("no job %s (finished jobs are kept for a while, not forever)", r.PathValue("id"))
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	respondJSON(w, http.StatusOK, s)
+	return nil
 }

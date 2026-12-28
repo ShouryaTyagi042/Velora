@@ -23,7 +23,8 @@ make fmt vet  # gofmt + go vet
 | `VELORA_DATABASE_URL` | — (required) | PostgreSQL DSN, e.g. `postgres:///velora?sslmode=disable`. Never logged. |
 | `VELORA_MIGRATE` | on | run migrations at startup; `0` to skip and use `velora-server migrate` |
 | `VELORA_CACHE_DIR` | OS cache dir + `/velora` | generated files: `thumbs/`, later `previews/`, `shorts/`. Safe to delete; regenerated. |
-| `VELORA_WORKERS` | `4` | extraction concurrency (ADR 010) |
+| `VELORA_WORKERS` | `4` | extraction concurrency (ADR 010; measured in `bench/README.md`) |
+| `VELORA_RESCAN_INTERVAL` | off | e.g. `1h`: rescan periodically as well as on demand |
 | `VELORA_TRUSTED_PROXY` | off | `1` behind a reverse proxy you control: client IP from `X-Forwarded-For` (rate limits) |
 | `VELORA_TEST_DSN` | unset | integration-test database (wiped each run); unset → Postgres tests skip |
 
@@ -60,6 +61,13 @@ seek; title search uses a trigram index. List and Continue responses carry a bod
 with `Cache-Control: private, no-cache` (304 when unchanged); thumbnails and pages with the current
 `?v=` are `immutable`. Measured on 100k rows in `bench/README.md` (and ADR 009): every list
 query under 1 ms after migration 0008, search under 3 ms. No Redis.
+
+## Background work and shutdown
+
+Scans and extraction rounds run in-process and show up in `/api/jobs` (no queue: a restart
+re-derives pending work from the database). On `SIGTERM`: stop accepting, drain requests (10 s),
+cancel jobs (killing any ffmpeg child), wait for them, then close the database. Drill result in
+`bench/README.md`: exit 0 in 0.01 s mid-extraction, nothing orphaned or half-written.
 
 ## Database
 
@@ -120,6 +128,7 @@ needs `Authorization: Bearer <token>` — media URLs (stream, pages, thumbnails)
 | `GET /api/actors` | `{"items":[{"name","videoCount"}]}` |
 | `POST /api/media/{id}/actors` `{"name"}` | `200` Media; idempotent; `400` for a comic or a bad name |
 | `DELETE /api/media/{id}/actors/{name}` | `204`; `409` for a folder actor; `404` if not linked |
-| `POST /api/scan` | `{"found","warnings","durationMs"}` — rescans now, synchronously |
+| `POST /api/scan` | `202 {"jobId","started"}` + `Location`; a scan already running is joined, not duplicated |
+| `GET /api/jobs` · `GET /api/jobs/{id}` | recent jobs (scan, extract, …): `status` running/done/failed/canceled, `done`/`total`, `result` |
 
 `Ctrl-C` / `SIGTERM` stops accepting connections and drains in-flight requests for up to 10 s.

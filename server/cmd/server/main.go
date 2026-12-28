@@ -20,6 +20,7 @@ import (
 	"github.com/ShouryaTyagi042/Velora/server/internal/auth"
 	"github.com/ShouryaTyagi042/Velora/server/internal/extractor"
 	"github.com/ShouryaTyagi042/Velora/server/internal/ffmpeg"
+	"github.com/ShouryaTyagi042/Velora/server/internal/jobs"
 	"github.com/ShouryaTyagi042/Velora/server/internal/library"
 	"github.com/ShouryaTyagi042/Velora/server/internal/postgres"
 	"github.com/ShouryaTyagi042/Velora/server/migrations"
@@ -108,7 +109,8 @@ func run() error {
 	// so in-flight requests finish first and ffmpeg children die before the DB closes.
 	jobsCtx, cancelJobs := context.WithCancel(context.Background())
 	defer cancelJobs()
-	var jobs sync.WaitGroup
+	var loops sync.WaitGroup
+	registry := jobs.New(jobsCtx)
 
 	var ext *extractor.Extractor
 	tools, err := ffmpeg.Find()
@@ -117,8 +119,8 @@ func run() error {
 	} else {
 		absMedia, _ := filepath.Abs(mediaDir)
 		ext = &extractor.Extractor{Store: repo, Tools: tools, MediaDir: absMedia, CacheDir: cacheDir,
-			Workers: envInt("VELORA_WORKERS", 4)}
-		jobs.Go(func() { ext.Run(jobsCtx) })
+			Workers: envInt("VELORA_WORKERS", 4), Jobs: registry}
+		loops.Go(func() { ext.Run(jobsCtx) })
 	}
 
 	lib := &library.Library{FS: root.FS(), Store: repo}
@@ -128,11 +130,26 @@ func run() error {
 	if _, err := lib.Scan(ctx); err != nil {
 		return fmt.Errorf("startup scan: %w", err)
 	}
+	// Optional periodic rescan (e.g. VELORA_RESCAN_INTERVAL=1h) for libraries changed by other tools.
+	if every, err := time.ParseDuration(os.Getenv("VELORA_RESCAN_INTERVAL")); err == nil && every > 0 {
+		loops.Go(func() {
+			t := time.NewTicker(every)
+			defer t.Stop()
+			for {
+				select {
+				case <-jobsCtx.Done():
+					return
+				case <-t.C:
+					registry.StartOnce("scan", func(ctx context.Context, j *jobs.Job) (any, error) { return lib.Scan(ctx) })
+				}
+			}
+		})
+	}
 
 	srv := &http.Server{
 		Addr: addr,
 		Handler: api.NewHandler(api.Deps{
-			Media: repo, Library: lib, Files: root, Cache: cache,
+			Media: repo, Library: lib, Jobs: registry, Files: root, Cache: cache,
 			Progress:   postgres.NewProgressRepo(db),
 			Auth:       &auth.Service{Store: postgres.NewAuthRepo(db)},
 			TrustProxy: os.Getenv("VELORA_TRUSTED_PROXY") == "1",
@@ -163,8 +180,11 @@ func run() error {
 	if err := <-errc; !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
+	// Order: the HTTP server has drained; now stop background work (killing any ffmpeg child),
+	// wait for it, and only then let the deferred db.Close run.
 	cancelJobs()
-	jobs.Wait()
+	registry.Wait()
+	loops.Wait()
 	slog.Info("stopped")
 	return nil
 }
