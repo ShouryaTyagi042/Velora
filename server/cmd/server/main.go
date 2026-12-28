@@ -222,6 +222,7 @@ func run() error {
 			Shorts:     repo,
 			Metrics:    reg,
 			TrustProxy: trustProxy,
+			CORS:       api.NewCORS(api.ParseOrigins(os.Getenv("VELORA_CORS_ORIGINS"))),
 			Health:     health,
 			Limits:     limits,
 		}),

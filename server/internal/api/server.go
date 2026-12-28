@@ -34,6 +34,8 @@ type Deps struct {
 	Limits   *RateLimits       // nil: no per-user/IP rate limits (login keeps its own)
 	// TrustProxy reads the client IP from X-Forwarded-For (behind Caddy, M16).
 	TrustProxy bool
+	// CORS lets a browser (the Expo web build) call the API; nil: off.
+	CORS *CORS
 }
 
 // NewHandler returns the whole API with middleware applied.
@@ -85,6 +87,9 @@ func NewHandler(d Deps) http.Handler {
 	if d.Metrics != nil {
 		mux.Handle("GET /metrics", loopbackOnly(d.TrustProxy, d.Metrics.Handler()))
 		mws = []Middleware{RequestID, SecurityHeaders, Metrics(d.Metrics), Logging, Recover}
+	}
+	if d.CORS != nil {
+		mws = append(mws, d.CORS.Middleware) // before auth: preflights carry no token
 	}
 	if d.Auth != nil {
 		ah := &authHandlers{svc: d.Auth, limiter: NewRateLimiter(10, 5), trustProxy: d.TrustProxy}

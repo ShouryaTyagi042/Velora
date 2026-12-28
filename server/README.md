@@ -26,6 +26,7 @@ make fmt vet  # gofmt + go vet
 | `VELORA_WORKERS` | `4` | extraction concurrency (ADR 010; measured in `bench/README.md`) |
 | `VELORA_RESCAN_INTERVAL` | off | e.g. `1h`: rescan periodically as well as on demand |
 | `VELORA_TRUSTED_PROXY` | off | `1` behind a reverse proxy you control: client IP from `X-Forwarded-For` (rate limits) |
+| `VELORA_CORS_ORIGINS` | off | browser origins allowed to call the API, comma-separated; `http://*:8081` matches any host on that port. For the Expo web build in development; the phone app doesn't need it. No credentials are allowed (auth is a bearer token). |
 | `SHORTS_CLIPS_PER_VIDEO` / `SHORTS_CLIP_MS` | `3` / `30000` | shorts per film and their length (ADR 015) |
 | `VELORA_LOG_FORMAT` / `VELORA_LOG_LEVEL` | `json` / `info` | `text` for a terminal; `debug` shows client aborts and 4xx causes |
 | `VELORA_PPROF` | off | `1`: pprof on `127.0.0.1:6060` only |
