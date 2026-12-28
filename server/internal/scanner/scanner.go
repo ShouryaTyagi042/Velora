@@ -82,13 +82,14 @@ func Scan(ctx context.Context, fsys fs.FS) (Result, error) {
 				return nil
 			}
 			m := media.Media{
-				ID:        media.IDFor(p),
-				Title:     titleFor(d.Name()),
-				Kind:      media.KindVideo,
-				RelPath:   p,
-				MimeType:  mime,
-				SizeBytes: info.Size(),
-				ModTime:   info.ModTime().UTC(),
+				ID:          media.IDFor(p),
+				Fingerprint: media.IDFor(p),
+				Title:       titleFor(d.Name()),
+				Kind:        media.KindVideo,
+				RelPath:     p,
+				MimeType:    mime,
+				SizeBytes:   info.Size(),
+				ModTime:     info.ModTime().UTC(),
 			}
 			if actor := actorFor(p); actor != "" {
 				m.Actors = []media.ActorTag{{Name: actor, Source: media.ActorFromFolder}}
@@ -134,13 +135,14 @@ func scanComic(fsys fs.FS, dir, name string, warn func(string, ...any)) (media.M
 		newest = max(newest, pg.ModTime)
 	}
 	return media.Media{
-		ID:        media.IDFor(dir),
-		Title:     name,
-		Kind:      media.KindComic,
-		RelPath:   dir,
-		SizeBytes: size,
-		ModTime:   time.Unix(0, newest).UTC(),
-		Comic:     &media.ComicMeta{PageCount: len(pages), Pages: names},
+		ID:          media.IDFor(dir),
+		Fingerprint: media.IDFor(dir),
+		Title:       name,
+		Kind:        media.KindComic,
+		RelPath:     dir,
+		SizeBytes:   size,
+		ModTime:     time.Unix(0, newest).UTC(),
+		Comic:       &media.ComicMeta{PageCount: len(pages), Pages: names},
 	}, true
 }
 

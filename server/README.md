@@ -7,7 +7,9 @@ The Velora backend: a Go HTTP server, `net/http` only. Today it answers `GET /he
 ```sh
 make run      # go run ./cmd/server
 make build    # bin/velora-server
-make test     # go test ./...
+make test     # go test -race ./... (Postgres tests skip)
+make test-int # + Postgres integration tests against velora_test
+make migrate  # apply migrations and exit
 make fmt vet  # gofmt + go vet
 ```
 
@@ -17,6 +19,19 @@ make fmt vet  # gofmt + go vet
 |---|---|---|
 | `VELORA_ADDR` | `:8080` | listen address. `:8080` binds every interface; `127.0.0.1:8080` is loopback only and invisible to the phone. |
 | `VELORA_MEDIA_DIR` | — (required) | the library root. Scanned at startup and on `POST /api/scan`. |
+| `VELORA_DATABASE_URL` | — (required) | PostgreSQL DSN, e.g. `postgres:///velora?sslmode=disable`. Never logged. |
+| `VELORA_MIGRATE` | on | run migrations at startup; `0` to skip and use `velora-server migrate` |
+| `VELORA_TEST_DSN` | unset | integration-test database (wiped each run); unset → Postgres tests skip |
+
+Copy `.env.example` to `.env`; the Makefile loads it.
+
+## Database
+
+`createdb velora && createdb velora_test`. Migrations live in `migrations/` (plain SQL, embedded in
+the binary), run in order, each once and in its own transaction; a failed one stops startup.
+A scan is one transaction: upsert every item, re-sync folder actor links, mark unseen items
+missing (never deleted). `make test-int` runs the shared repository contract against Postgres
+as well as the in-memory store.
 
 ## Library layout (ADR 013)
 
@@ -47,7 +62,7 @@ Engineering archive → `learning/projects/velora/00-project-setup.md` onwards.
 Every response carries `X-Request-ID`. Errors share one envelope:
 
 ```json
-{"error":{"code":"validation|not_found|internal|not_implemented","message":"…"}}
+{"error":{"code":"validation|not_found|conflict|internal|not_implemented","message":"…"}}
 ```
 
 | Method + path | Returns |
@@ -57,6 +72,9 @@ Every response carries `X-Request-ID`. Errors share one envelope:
 | `GET /api/media/{id}` | `Media`, or `404` |
 | `GET /api/media/{id}/thumbnail` | `501` (until M9) |
 | `GET\|HEAD /api/media/{id}/stream` | the video file: `200`, `206` + `Content-Range` for `Range`, `416` past the end, `304` on `If-Modified-Since`; `400` for a comic |
+| `GET /api/actors` | `{"items":[{"name","videoCount"}]}` |
+| `POST /api/media/{id}/actors` `{"name"}` | `200` Media; idempotent; `400` for a comic or a bad name |
+| `DELETE /api/media/{id}/actors/{name}` | `204`; `409` for a folder actor; `404` if not linked |
 | `POST /api/scan` | `{"found","warnings","durationMs"}` — rescans now, synchronously |
 
 `Ctrl-C` / `SIGTERM` stops accepting connections and drains in-flight requests for up to 10 s.

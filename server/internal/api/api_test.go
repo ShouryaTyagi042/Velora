@@ -25,7 +25,7 @@ func do(t *testing.T, h http.Handler, method, path string) *httptest.ResponseRec
 	return rec
 }
 
-func decode[T any](t *testing.T, rec *httptest.ResponseRecorder) T {
+func decodeBody[T any](t *testing.T, rec *httptest.ResponseRecorder) T {
 	t.Helper()
 	var v T
 	if err := json.Unmarshal(rec.Body.Bytes(), &v); err != nil {
@@ -61,7 +61,7 @@ func TestRoutes(t *testing.T) {
 			t.Errorf("%s %s: no X-Request-ID", c.method, c.path)
 		}
 		if c.code != "" {
-			env := decode[envelope](t, rec)
+			env := decodeBody[envelope](t, rec)
 			if env.Error.Code != c.code || env.Error.Message == "" {
 				t.Errorf("%s %s envelope = %+v; want code %q", c.method, c.path, env, c.code)
 			}
@@ -71,7 +71,7 @@ func TestRoutes(t *testing.T) {
 
 func TestKindFilterAndPathHidden(t *testing.T) {
 	rec := do(t, testHandler(), "GET", "/api/media?kind=comic")
-	body := decode[map[string][]map[string]any](t, rec)
+	body := decodeBody[map[string][]map[string]any](t, rec)
 	items := body["items"]
 	if len(items) != 1 || items[0]["id"] != "c1" {
 		t.Fatalf("items = %v", items)
@@ -91,7 +91,7 @@ func TestEmptyListIsArrayNotNull(t *testing.T) {
 func TestRecoverReturnsEnvelope(t *testing.T) {
 	h := Chain(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic("boom") }), RequestID, Logging, Recover)
 	rec := do(t, h, "GET", "/")
-	if rec.Code != 500 || decode[envelope](t, rec).Error.Code != "internal" {
+	if rec.Code != 500 || decodeBody[envelope](t, rec).Error.Code != "internal" {
 		t.Fatalf("got %d %s", rec.Code, rec.Body.String())
 	}
 }

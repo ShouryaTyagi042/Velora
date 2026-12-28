@@ -1,4 +1,5 @@
-// Package memstore is an in-memory media.Repository. From M7 it is the test double.
+// Package memstore is an in-memory media.Repository and media.Syncer, used as the test
+// double. Manual actors added here die with the process: they are durable only in Postgres.
 package memstore
 
 import (
@@ -13,74 +14,167 @@ import (
 	"github.com/ShouryaTyagi042/Velora/server/internal/media"
 )
 
+type entry struct {
+	m        media.Media
+	lastSeen time.Time
+	missing  bool
+}
+
 // Store is safe for concurrent use: handlers read while a scan writes.
 type Store struct {
 	mu    sync.RWMutex
-	items map[string]media.Media
-	now   func() time.Time
+	items map[string]*entry // by ID (= Fingerprint here)
 }
 
-// New returns a Store holding a copy of items.
+// New returns a Store holding a copy of items, all visible.
 func New(items ...media.Media) *Store {
-	s := &Store{items: make(map[string]media.Media, len(items)), now: time.Now}
+	s := &Store{items: make(map[string]*entry, len(items))}
 	for _, m := range items {
-		s.items[m.ID] = m
+		if m.ID == "" {
+			m.ID = m.Fingerprint
+		}
+		s.items[m.ID] = &entry{m: m}
 	}
 	return s
 }
 
-// List returns the items matching f in a new slice sorted by title (case-insensitive),
-// then id, so callers can't mutate the store and the order is stable.
+func clone(m media.Media) media.Media {
+	m.Actors = slices.Clone(m.Actors)
+	if m.Comic != nil {
+		c := *m.Comic
+		c.Pages = slices.Clone(c.Pages)
+		m.Comic = &c
+	}
+	return m
+}
+
+// List returns the items matching f in a new slice sorted by title (case-insensitive), then id.
 func (s *Store) List(ctx context.Context, f media.ListFilter) ([]media.Media, error) {
 	s.mu.RLock()
 	out := make([]media.Media, 0, len(s.items))
-	for _, m := range s.items {
-		if f.Kind != "" && m.Kind != f.Kind {
+	for _, e := range s.items {
+		if e.missing || (f.Kind != "" && e.m.Kind != f.Kind) || (f.Actor != "" && !e.m.HasActor(f.Actor)) {
 			continue
 		}
-		if f.Actor != "" && !m.HasActor(f.Actor) {
-			continue
-		}
-		out = append(out, m)
+		out = append(out, clone(e.m))
 	}
 	s.mu.RUnlock()
 
 	slices.SortFunc(out, func(a, b media.Media) int {
-		return cmp.Or(
-			cmp.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title)),
-			cmp.Compare(a.ID, b.ID),
-		)
+		return cmp.Or(cmp.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title)), cmp.Compare(a.ID, b.ID))
 	})
 	return out, nil
+}
+
+func (s *Store) get(id string) (*entry, error) {
+	e, ok := s.items[id]
+	if !ok || e.missing {
+		return nil, fmt.Errorf("memstore: get %q: %w", id, media.ErrNotFound)
+	}
+	return e, nil
 }
 
 // Get returns the item with id, or an error wrapping media.ErrNotFound.
 func (s *Store) Get(ctx context.Context, id string) (media.Media, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	m, ok := s.items[id]
-	if !ok {
-		return media.Media{}, fmt.Errorf("memstore: get %q: %w", id, media.ErrNotFound)
+	e, err := s.get(id)
+	if err != nil {
+		return media.Media{}, err
 	}
-	return m, nil
+	return clone(e.m), nil
 }
 
-// Sync makes the store hold exactly found, swapped in under one write lock so readers see
-// the old library or the new one, never half of each. Items seen before keep their AddedAt.
-func (s *Store) Sync(ctx context.Context, found []media.Media) error {
-	next := make(map[string]media.Media, len(found))
-	now := s.now().UTC()
-
+// Sync upserts found by Fingerprint, keeps each item's AddedAt and manual actors, and marks
+// everything not seen since seenAt as missing. One write lock: readers see before or after.
+func (s *Store) Sync(ctx context.Context, found []media.Media, seenAt time.Time) (media.SyncStats, error) {
+	var st media.SyncStats
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, m := range found {
+		m = clone(m)
+		m.ID = m.Fingerprint
 		if old, ok := s.items[m.ID]; ok {
-			m.AddedAt = old.AddedAt
+			m.AddedAt = old.m.AddedAt
+			for _, a := range old.m.Actors {
+				if a.Source == media.ActorManual && !m.HasActor(a.Name) {
+					m.Actors = append(m.Actors, a)
+				}
+			}
 		} else if m.AddedAt.IsZero() {
-			m.AddedAt = now
+			m.AddedAt = seenAt.UTC()
 		}
-		next[m.ID] = m
+		s.items[m.ID] = &entry{m: m, lastSeen: seenAt}
+		if m.Kind == media.KindVideo {
+			st.Videos++
+		} else {
+			st.Comics++
+		}
 	}
-	s.items = next
-	return nil
+	for _, e := range s.items {
+		if !e.missing && e.lastSeen.Before(seenAt) {
+			e.missing = true
+			st.Missing++
+		}
+	}
+	return st, nil
+}
+
+// ListActors counts visible videos per actor, by name.
+func (s *Store) ListActors(ctx context.Context) ([]media.ActorCount, error) {
+	s.mu.RLock()
+	counts := map[string]int{}
+	for _, e := range s.items {
+		if e.missing {
+			continue
+		}
+		for _, a := range e.m.Actors {
+			counts[a.Name]++
+		}
+	}
+	s.mu.RUnlock()
+	out := make([]media.ActorCount, 0, len(counts))
+	for name, n := range counts {
+		out = append(out, media.ActorCount{Name: name, VideoCount: n})
+	}
+	slices.SortFunc(out, func(a, b media.ActorCount) int { return cmp.Compare(a.Name, b.Name) })
+	return out, nil
+}
+
+// AddActor links a manual actor to a video; a no-op if it already has that actor.
+func (s *Store) AddActor(ctx context.Context, id, name string) (media.Media, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	e, err := s.get(id)
+	if err != nil {
+		return media.Media{}, err
+	}
+	if e.m.Kind != media.KindVideo {
+		return media.Media{}, media.ErrNotVideo
+	}
+	if !e.m.HasActor(name) {
+		e.m.Actors = append(e.m.Actors, media.ActorTag{Name: name, Source: media.ActorManual})
+	}
+	return clone(e.m), nil
+}
+
+// RemoveActor unlinks a manual actor.
+func (s *Store) RemoveActor(ctx context.Context, id, name string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	e, err := s.get(id)
+	if err != nil {
+		return err
+	}
+	for i, a := range e.m.Actors {
+		if a.Name != name {
+			continue
+		}
+		if a.Source == media.ActorFromFolder {
+			return media.ErrFolderActor
+		}
+		e.m.Actors = slices.Delete(e.m.Actors, i, i+1)
+		return nil
+	}
+	return fmt.Errorf("memstore: %q has no actor %q: %w", id, name, media.ErrNotFound)
 }

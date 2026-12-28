@@ -30,6 +30,11 @@ func NewHandler(d Deps) http.Handler {
 	mux.Handle("GET /api/media", HandlerE(m.list))
 	mux.Handle("GET /api/media/{id}", HandlerE(m.get))
 	mux.Handle("GET /api/media/{id}/thumbnail", HandlerE(notImplemented))
+
+	a := &actorHandlers{repo: d.Media}
+	mux.Handle("GET /api/actors", HandlerE(a.list))
+	mux.Handle("POST /api/media/{id}/actors", HandlerE(a.add))
+	mux.Handle("DELETE /api/media/{id}/actors/{name}", HandlerE(a.remove))
 	if d.Files != nil {
 		st := &streamHandlers{repo: d.Media, files: d.Files}
 		mux.Handle("GET /api/media/{id}/stream", HandlerE(st.stream)) // GET also matches HEAD

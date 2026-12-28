@@ -1,0 +1,316 @@
+package postgres
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strconv"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/ShouryaTyagi042/Velora/server/internal/media"
+)
+
+// MediaRepo implements media.Repository and media.Syncer.
+type MediaRepo struct {
+	db    *sql.DB
+	types *pgtype.Map
+}
+
+func NewMediaRepo(db *sql.DB) *MediaRepo {
+	return &MediaRepo{db: db, types: pgtype.NewMap()}
+}
+
+// parseID turns the wire id back into the primary key. Anything that isn't one can't exist.
+func parseID(id string) (int64, error) {
+	n, err := strconv.ParseInt(id, 10, 64)
+	if err != nil || n <= 0 {
+		return 0, fmt.Errorf("media id %q: %w", id, media.ErrNotFound)
+	}
+	return n, nil
+}
+
+// The actors of a row as one JSON array, so a list is one query, not 1 + N.
+// 'folder' sorts before 'manual', so the folder actor comes first.
+const actorsJSON = `coalesce((
+	select json_agg(json_build_object('name', a.name, 'source', ma.source) order by ma.source, a.name)
+	from media_actors ma join actors a on a.id = ma.actor_id
+	where ma.media_id = m.id), '[]')`
+
+// selectMedia selects the columns scanMedia reads, then any extra ones (scanned by its extra args).
+func selectMedia(extra string) string {
+	return `select m.id, m.fingerprint, m.kind, m.title, m.rel_path, m.mime_type, m.size_bytes,
+	m.mod_time, m.added_at, cm.page_count, ` + actorsJSON + extra + `
+	from media m left join comic_metadata cm on cm.media_id = m.id`
+}
+
+type scanner interface{ Scan(dest ...any) error }
+
+func scanMedia(row scanner, extra ...any) (media.Media, error) {
+	var (
+		m         media.Media
+		id        int64
+		pageCount sql.NullInt64
+		actors    []byte
+	)
+	dest := append([]any{&id, &m.Fingerprint, &m.Kind, &m.Title, &m.RelPath, &m.MimeType, &m.SizeBytes,
+		&m.ModTime, &m.AddedAt, &pageCount, &actors}, extra...)
+	if err := row.Scan(dest...); err != nil {
+		return m, err
+	}
+	m.ID = strconv.FormatInt(id, 10)
+	m.ModTime, m.AddedAt = m.ModTime.UTC(), m.AddedAt.UTC()
+	if pageCount.Valid {
+		m.Comic = &media.ComicMeta{PageCount: int(pageCount.Int64)}
+	}
+	if err := json.Unmarshal(actors, &m.Actors); err != nil {
+		return m, fmt.Errorf("decode actors: %w", err)
+	}
+	if len(m.Actors) == 0 {
+		m.Actors = nil
+	}
+	return m, nil
+}
+
+func (r *MediaRepo) List(ctx context.Context, f media.ListFilter) ([]media.Media, error) {
+	rows, err := r.db.QueryContext(ctx, selectMedia("")+`
+		where m.missing_since is null
+		  and ($1::text = '' or m.kind = $1)
+		  and ($2::text = '' or exists (
+		      select 1 from media_actors ma join actors a on a.id = ma.actor_id
+		      where ma.media_id = m.id and a.name = $2))
+		order by lower(m.title), m.id`, string(f.Kind), f.Actor)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []media.Media{}
+	for rows.Next() {
+		m, err := scanMedia(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err() // an error mid-stream would otherwise look like a short list
+}
+
+func (r *MediaRepo) Get(ctx context.Context, id string) (media.Media, error) {
+	n, err := parseID(id)
+	if err != nil {
+		return media.Media{}, err
+	}
+	var pages []string
+	m, err := scanMedia(r.db.QueryRowContext(ctx, selectMedia(", cm.pages")+`
+		where m.id = $1 and m.missing_since is null`, n), r.types.SQLScanner(&pages))
+	if errors.Is(err, sql.ErrNoRows) {
+		return media.Media{}, fmt.Errorf("media %s: %w", id, media.ErrNotFound)
+	}
+	if err != nil {
+		return media.Media{}, err
+	}
+	if m.Comic != nil {
+		m.Comic.Pages = pages
+	}
+	return m, nil
+}
+
+// Sync is the whole scan write in one transaction: either the database reflects this scan
+// or the previous one, never half of each (and a crash mid-scan leaves nothing to clean up).
+func (r *MediaRepo) Sync(ctx context.Context, found []media.Media, seenAt time.Time) (media.SyncStats, error) {
+	var st media.SyncStats
+	seenAt = seenAt.UTC().Truncate(time.Microsecond) // Postgres precision; compared below
+	err := inTx(ctx, r.db, func(tx *sql.Tx) error {
+		upsert, err := tx.PrepareContext(ctx, `
+			insert into media (fingerprint, kind, title, rel_path, mime_type, size_bytes, mod_time, added_at, last_seen_at)
+			values ($1, $2, $3, $4, $5, $6, $7, $8, $8)
+			on conflict (fingerprint) do update set
+				kind = excluded.kind, title = excluded.title, rel_path = excluded.rel_path,
+				mime_type = excluded.mime_type, size_bytes = excluded.size_bytes, mod_time = excluded.mod_time,
+				last_seen_at = excluded.last_seen_at, missing_since = null
+			returning id`)
+		if err != nil {
+			return err
+		}
+		defer upsert.Close()
+
+		for _, m := range found {
+			if m.Fingerprint == "" {
+				return fmt.Errorf("sync %q: empty fingerprint", m.RelPath)
+			}
+			var id int64
+			if err := upsert.QueryRowContext(ctx, m.Fingerprint, m.Kind, m.Title, m.RelPath, m.MimeType,
+				m.SizeBytes, m.ModTime, seenAt).Scan(&id); err != nil {
+				return fmt.Errorf("upsert %q: %w", m.RelPath, err)
+			}
+			switch m.Kind {
+			case media.KindComic:
+				st.Comics++
+				if err := syncComic(ctx, tx, id, m.Comic); err != nil {
+					return fmt.Errorf("comic %q: %w", m.RelPath, err)
+				}
+			case media.KindVideo:
+				st.Videos++
+				if err := syncFolderActor(ctx, tx, id, folderActor(m)); err != nil {
+					return fmt.Errorf("actor %q: %w", m.RelPath, err)
+				}
+			}
+		}
+
+		res, err := tx.ExecContext(ctx, `update media set missing_since = $1
+			where last_seen_at < $1 and missing_since is null`, seenAt)
+		if err != nil {
+			return err
+		}
+		n, err := res.RowsAffected()
+		st.Missing = int(n)
+		return err
+	})
+	return st, err
+}
+
+func folderActor(m media.Media) string {
+	for _, a := range m.Actors {
+		if a.Source == media.ActorFromFolder {
+			return a.Name
+		}
+	}
+	return ""
+}
+
+func syncComic(ctx context.Context, tx *sql.Tx, id int64, c *media.ComicMeta) error {
+	if c == nil || c.PageCount == 0 {
+		return errors.New("comic without pages")
+	}
+	// Rewrite the page list only when it changed: most rescans touch nothing here.
+	_, err := tx.ExecContext(ctx, `
+		insert into comic_metadata (media_id, page_count, pages) values ($1, $2, $3)
+		on conflict (media_id) do update set page_count = excluded.page_count, pages = excluded.pages
+		where comic_metadata.pages is distinct from excluded.pages`, id, c.PageCount, c.Pages)
+	return err
+}
+
+func upsertActor(ctx context.Context, q execer, name string) (int64, error) {
+	var id int64
+	// "do update" (a no-op write) rather than "do nothing" so returning gives the existing id.
+	err := q.QueryRowContext(ctx, `insert into actors (name) values ($1)
+		on conflict (name) do update set name = excluded.name returning id`, name).Scan(&id)
+	return id, err
+}
+
+// syncFolderActor makes the item's folder link match the scan. Manual links are untouched,
+// except that a folder link to the same actor takes it over: the folder wins.
+func syncFolderActor(ctx context.Context, tx *sql.Tx, mediaID int64, name string) error {
+	var actorID sql.NullInt64
+	if name != "" {
+		id, err := upsertActor(ctx, tx, name)
+		if err != nil {
+			return err
+		}
+		actorID = sql.NullInt64{Int64: id, Valid: true}
+	}
+	if _, err := tx.ExecContext(ctx, `delete from media_actors
+		where media_id = $1 and source = 'folder' and actor_id is distinct from $2`, mediaID, actorID); err != nil {
+		return err
+	}
+	if !actorID.Valid {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx, `insert into media_actors (media_id, actor_id, source) values ($1, $2, 'folder')
+		on conflict (media_id, actor_id) do update set source = 'folder' where media_actors.source <> 'folder'`,
+		mediaID, actorID)
+	return err
+}
+
+func (r *MediaRepo) ListActors(ctx context.Context) ([]media.ActorCount, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		select a.name, count(*)
+		from actors a
+		join media_actors ma on ma.actor_id = a.id
+		join media m on m.id = ma.media_id and m.missing_since is null
+		group by a.name
+		order by a.name`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []media.ActorCount{}
+	for rows.Next() {
+		var c media.ActorCount
+		if err := rows.Scan(&c.Name, &c.VideoCount); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// lockVisible locks the media row for the rest of the transaction and returns its kind.
+func lockVisible(ctx context.Context, tx *sql.Tx, id int64) (media.Kind, error) {
+	var kind media.Kind
+	err := tx.QueryRowContext(ctx, `select kind from media where id = $1 and missing_since is null for update`, id).Scan(&kind)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", fmt.Errorf("media %d: %w", id, media.ErrNotFound)
+	}
+	return kind, err
+}
+
+func (r *MediaRepo) AddActor(ctx context.Context, mediaID, name string) (media.Media, error) {
+	id, err := parseID(mediaID)
+	if err != nil {
+		return media.Media{}, err
+	}
+	err = inTx(ctx, r.db, func(tx *sql.Tx) error {
+		kind, err := lockVisible(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if kind != media.KindVideo {
+			return media.ErrNotVideo
+		}
+		actorID, err := upsertActor(ctx, tx, name)
+		if err != nil {
+			return err
+		}
+		// Already linked (folder or manual): nothing to do. Idempotent.
+		_, err = tx.ExecContext(ctx, `insert into media_actors (media_id, actor_id, source) values ($1, $2, 'manual')
+			on conflict (media_id, actor_id) do nothing`, id, actorID)
+		return err
+	})
+	if err != nil {
+		return media.Media{}, err
+	}
+	return r.Get(ctx, mediaID)
+}
+
+func (r *MediaRepo) RemoveActor(ctx context.Context, mediaID, name string) error {
+	id, err := parseID(mediaID)
+	if err != nil {
+		return err
+	}
+	return inTx(ctx, r.db, func(tx *sql.Tx) error {
+		if _, err := lockVisible(ctx, tx, id); err != nil {
+			return err
+		}
+		var (
+			source  media.ActorSource
+			actorID int64
+		)
+		err := tx.QueryRowContext(ctx, `select ma.source, ma.actor_id from media_actors ma
+			join actors a on a.id = ma.actor_id where ma.media_id = $1 and a.name = $2`, id, name).Scan(&source, &actorID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("media %d has no actor %q: %w", id, name, media.ErrNotFound)
+		}
+		if err != nil {
+			return err
+		}
+		if source == media.ActorFromFolder {
+			return media.ErrFolderActor
+		}
+		_, err = tx.ExecContext(ctx, `delete from media_actors where media_id = $1 and actor_id = $2`, id, actorID)
+		return err
+	})
+}

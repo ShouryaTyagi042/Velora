@@ -12,14 +12,12 @@ import (
 	"github.com/ShouryaTyagi042/Velora/server/internal/scanner"
 )
 
-// Store is what a scan writes to. memstore and postgres both satisfy it.
-type Store interface {
-	Sync(ctx context.Context, found []media.Media) error
-}
-
 // Report is the outcome of one scan.
 type Report struct {
 	Found    int           `json:"found"`
+	Videos   int           `json:"videos"`
+	Comics   int           `json:"comics"`
+	Missing  int           `json:"missing"` // newly marked missing by this scan
 	Warnings []string      `json:"warnings"`
 	Duration time.Duration `json:"-"`
 	Millis   int64         `json:"durationMs"`
@@ -28,7 +26,7 @@ type Report struct {
 // Library owns the media directory.
 type Library struct {
 	FS    fs.FS
-	Store Store
+	Store media.Syncer
 
 	mu sync.Mutex // one scan at a time; a second caller waits rather than racing the first
 }
@@ -43,15 +41,18 @@ func (l *Library) Scan(ctx context.Context) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	if err := l.Store.Sync(ctx, res.Media); err != nil {
+	st, err := l.Store.Sync(ctx, res.Media, start)
+	if err != nil {
 		return Report{}, err
 	}
 	d := time.Since(start)
-	rep := Report{Found: len(res.Media), Warnings: res.Warnings, Duration: d, Millis: d.Milliseconds()}
+	rep := Report{Found: len(res.Media), Videos: st.Videos, Comics: st.Comics, Missing: st.Missing,
+		Warnings: res.Warnings, Duration: d, Millis: d.Milliseconds()}
 	if rep.Warnings == nil {
 		rep.Warnings = []string{}
 	}
-	slog.Info("scan done", "found", rep.Found, "warnings", len(rep.Warnings), "duration_ms", rep.Millis)
+	slog.Info("scan done", "videos", rep.Videos, "comics", rep.Comics, "missing", rep.Missing,
+		"warnings", len(rep.Warnings), "duration_ms", rep.Millis)
 	for _, w := range rep.Warnings {
 		slog.Warn("scan", "warning", w)
 	}

@@ -45,20 +45,21 @@ type ComicMeta struct {
 // Media is one item in the library. It is flat on purpose (ADR 002): kind-specific
 // metadata hangs off it as optional pointers, nil for the other kind.
 type Media struct {
-	ID        string     `json:"id"`
-	Title     string     `json:"title"`
-	Kind      Kind       `json:"kind"`
-	RelPath   string     `json:"-"` // slash-separated, relative to the library root; never sent
-	MimeType  string     `json:"mimeType,omitempty"`
-	SizeBytes int64      `json:"sizeBytes"`
-	ModTime   time.Time  `json:"modTime"`
-	AddedAt   time.Time  `json:"addedAt"`
-	Actors    []ActorTag `json:"actors,omitempty"`
-	Comic     *ComicMeta `json:"comic,omitempty"`
+	ID          string     `json:"id"` // the store's id; opaque to clients
+	Fingerprint string     `json:"-"`  // identity across scans: IDFor(RelPath) today (ADR 004)
+	Title       string     `json:"title"`
+	Kind        Kind       `json:"kind"`
+	RelPath     string     `json:"-"` // slash-separated, relative to the library root; never sent
+	MimeType    string     `json:"mimeType,omitempty"`
+	SizeBytes   int64      `json:"sizeBytes"`
+	ModTime     time.Time  `json:"modTime"`
+	AddedAt     time.Time  `json:"addedAt"`
+	Actors      []ActorTag `json:"actors,omitempty"`
+	Comic       *ComicMeta `json:"comic,omitempty"`
 }
 
-// IDFor returns the stable id for a library-relative path (ADR 004): the same path always
-// gives the same id, across scans and restarts.
+// IDFor returns the fingerprint of a library-relative path (ADR 004): the same path always
+// gives the same value, across scans and restarts. Stores key their upserts on it.
 func IDFor(relPath string) string {
 	sum := sha256.Sum256([]byte(relPath))
 	return hex.EncodeToString(sum[:8])
@@ -74,5 +75,26 @@ func (m Media) HasActor(name string) bool {
 	return false
 }
 
-// ErrNotFound is returned by a Repository when no item has the requested id.
-var ErrNotFound = errors.New("media: not found")
+// ActorCount is one row of GET /api/actors.
+type ActorCount struct {
+	Name       string `json:"name"`
+	VideoCount int    `json:"videoCount"`
+}
+
+// SyncStats is what one Sync changed.
+type SyncStats struct {
+	Videos, Comics int // upserted
+	Missing        int // newly marked missing
+}
+
+var (
+	// ErrNotFound: no item (or no such actor link) has the requested id.
+	ErrNotFound = errors.New("media: not found")
+	// ErrNotVideo: the operation only applies to videos.
+	ErrNotVideo = errors.New("media: not a video")
+	// ErrFolderActor: the link comes from the folder layout; rename the folder instead.
+	ErrFolderActor = errors.New("media: actor comes from the folder")
+)
+
+// MaxActorName is the longest actor name accepted, in runes.
+const MaxActorName = 100

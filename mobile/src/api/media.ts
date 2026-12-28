@@ -1,4 +1,4 @@
-import { baseUrl, getJSON, query, type RequestOptions } from './client';
+import { baseUrl, getJSON, query, sendJSON, type RequestOptions } from './client';
 
 // Mirrors server/internal/media. Keep the two in step.
 export type MediaKind = 'video' | 'comic';
@@ -26,3 +26,15 @@ export const listMedia = (o: ListOptions = {}, r?: RequestOptions) =>
 export const getMedia = (id: string, r?: RequestOptions) => getJSON<Media>(`/api/media/${encodeURIComponent(id)}`, r);
 
 export const streamUrl = (id: string) => `${baseUrl}/api/media/${encodeURIComponent(id)}/stream`;
+
+export type ActorCount = { name: string; videoCount: number };
+
+export const listActors = (r?: RequestOptions) => getJSON<{ items: ActorCount[] }>('/api/actors', r);
+
+/** Links a manual actor; idempotent. Returns the updated media. */
+export const addActor = (id: string, name: string) =>
+  sendJSON<Media>('POST', `/api/media/${encodeURIComponent(id)}/actors`, { name });
+
+/** Unlinks a manual actor. Folder actors answer 409. */
+export const removeActor = (id: string, name: string) =>
+  sendJSON<void>('DELETE', `/api/media/${encodeURIComponent(id)}/actors/${encodeURIComponent(name)}`);
