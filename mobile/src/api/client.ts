@@ -7,19 +7,30 @@ import { authHeaders, notifyUnauthorized } from '@/auth/token';
 
 /**
  * Where the API lives. In development the API runs on the same machine as Metro, so the
- * host the phone loaded the bundle from (expoConfig.hostUri, e.g. "192.168.1.25:8081") is
- * the server's host too: only the port differs. That follows the Mac across networks with
- * no .env edit. EXPO_PUBLIC_API_URL overrides it, and is required in release builds.
+ * host the app was loaded from is the server's host too: only the port differs. That
+ * follows the Mac across networks with no .env edit. EXPO_PUBLIC_API_URL overrides it,
+ * and is required in release builds.
+ *
+ * - Native (Expo Go / dev build): the manifest's hostUri, e.g. "192.168.1.25:8081".
+ * - Web in the browser: the page's own hostname.
+ * - Web server render (Node, no manifest, no window): localhost. Only strings are built
+ *   there; no request is made.
+ *
+ * Never throws at import: an exception here takes down every route that imports the client.
  */
+function devHost(): string | undefined {
+  if (typeof window !== 'undefined' && window.location?.hostname) return window.location.hostname;
+  const uri = Constants.expoConfig?.hostUri ?? Constants.expoGoConfig?.debuggerHost;
+  return uri?.split(':')[0] || undefined;
+}
+
 function resolveBaseUrl(): string {
   const configured = process.env.EXPO_PUBLIC_API_URL;
   if (configured) return configured.replace(/\/+$/, '');
-  const host = Constants.expoConfig?.hostUri?.split(':')[0];
-  if (__DEV__ && host) {
-    const port = process.env.EXPO_PUBLIC_API_PORT || '8080';
-    return `http://${host}:${port}`;
-  }
-  throw new Error('EXPO_PUBLIC_API_URL is not set and the dev server host is unknown');
+  const port = process.env.EXPO_PUBLIC_API_PORT || '8080';
+  const host = devHost();
+  if (!host) console.warn('EXPO_PUBLIC_API_URL is not set and the dev server host is unknown; using localhost');
+  return `http://${host ?? 'localhost'}:${port}`;
 }
 
 export const baseUrl = resolveBaseUrl();
