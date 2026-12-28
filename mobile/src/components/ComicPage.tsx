@@ -12,6 +12,8 @@ import {
 import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import { authedSource } from '@/api/client';
+
 const MAX_SCALE = 5;
 
 type Props = {
@@ -124,7 +126,7 @@ function ComicPageImpl({ uri, width, height, onZoomChange, onTap, label }: Props
     <GestureDetector gesture={gesture}>
       <Animated.View style={[{ width, height }, style]} accessibilityLabel={label} accessibilityRole="image">
         <Image
-          source={{ uri }}
+          source={authedSource(uri)}
           style={StyleSheet.absoluteFill}
           contentFit="contain"
           cachePolicy="disk"

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/ShouryaTyagi042/Velora/server/internal/auth"
 	"github.com/ShouryaTyagi042/Velora/server/internal/library"
 	"github.com/ShouryaTyagi042/Velora/server/internal/media"
 	"github.com/ShouryaTyagi042/Velora/server/internal/progress"
@@ -23,6 +24,9 @@ type Deps struct {
 	Files    Files          // the library root; nil disables streaming
 	Cache    Files          // the cache root (thumbnails, previews, shorts)
 	Progress progress.Store // nil disables progress endpoints
+	Auth     *auth.Service  // nil: no authentication (tests only — main always sets it)
+	// TrustProxy reads the client IP from X-Forwarded-For (behind Caddy, M16).
+	TrustProxy bool
 }
 
 // NewHandler returns the whole API with middleware applied.
@@ -58,7 +62,15 @@ func NewHandler(d Deps) http.Handler {
 		mux.Handle("POST /api/scan", HandlerE(scanHandler(d.Library)))
 	}
 
-	return Chain(mux, RequestID, Logging, Recover)
+	mws := []Middleware{RequestID, Logging, Recover}
+	if d.Auth != nil {
+		ah := &authHandlers{svc: d.Auth, limiter: NewRateLimiter(10, 5), trustProxy: d.TrustProxy}
+		mux.Handle("POST /api/auth/login", HandlerE(ah.login))
+		mux.Handle("POST /api/auth/logout", HandlerE(ah.logout))
+		mux.Handle("GET /api/auth/me", HandlerE(ah.me))
+		mws = append(mws, RequireUser(d.Auth))
+	}
+	return Chain(mux, mws...)
 }
 
 func health(w http.ResponseWriter, r *http.Request) error {

@@ -10,6 +10,7 @@ make build    # bin/velora-server
 make test     # go test -race ./... (Postgres tests skip)
 make test-int # + Postgres integration tests against velora_test
 make migrate  # apply migrations and exit
+go run ./cmd/velora-admin create-user <name>   # make an account (prompts for the password)
 make fmt vet  # gofmt + go vet
 ```
 
@@ -23,6 +24,7 @@ make fmt vet  # gofmt + go vet
 | `VELORA_MIGRATE` | on | run migrations at startup; `0` to skip and use `velora-server migrate` |
 | `VELORA_CACHE_DIR` | OS cache dir + `/velora` | generated files: `thumbs/`, later `previews/`, `shorts/`. Safe to delete; regenerated. |
 | `VELORA_WORKERS` | `4` | extraction concurrency (ADR 010) |
+| `VELORA_TRUSTED_PROXY` | off | `1` behind a reverse proxy you control: client IP from `X-Forwarded-For` (rate limits) |
 | `VELORA_TEST_DSN` | unset | integration-test database (wiped each run); unset → Postgres tests skip |
 
 Copy `.env.example` to `.env`; the Makefile loads it.
@@ -35,6 +37,13 @@ probes new or changed videos with ffprobe and grabs a frame at 10% with ffmpeg, 
 at a time. Results are keyed on the file's mod time, so unchanged files are never re-done; a file
 ffmpeg can't read is retried at most 3 times per version. Media JSON gains `video`
 (`durationMs`, `width`, `height`, `codec`, `fps`, `hasThumbnail`) and `version` (for `?v=`).
+
+## Accounts and sessions (ADR 008)
+
+No signup endpoint: `velora-admin create-user <name>` (and `set-password`, which signs that user
+out everywhere) on the server box. Passwords are bcrypt (cost 12). A login returns a 32-byte random
+token; only its SHA-256 is stored. Sessions last 30 days from last use (extended at most daily).
+Requires Go 1.26 (golang.org/x/term).
 
 ## Progress
 
@@ -78,7 +87,8 @@ Engineering archive → `learning/projects/velora/00-project-setup.md` onwards.
 
 ## API
 
-Every response carries `X-Request-ID`. Errors share one envelope:
+Every response carries `X-Request-ID`. Everything except `GET /health` and `POST /api/auth/login`
+needs `Authorization: Bearer <token>` — media URLs (stream, pages, thumbnails) included. Errors share one envelope:
 
 ```json
 {"error":{"code":"validation|not_found|conflict|internal|not_implemented","message":"…"}}
@@ -86,7 +96,10 @@ Every response carries `X-Request-ID`. Errors share one envelope:
 
 | Method + path | Returns |
 |---|---|
-| `GET /health` | `{"status":"ok"}` |
+| `GET /health` | `{"status":"ok"}` (no auth) |
+| `POST /api/auth/login` `{"username","password"}` | `{"token","expiresAt","user"}`; `401` wrong credentials; `429` after 5 quick tries |
+| `POST /api/auth/logout` | `204`; the token stops working |
+| `GET /api/auth/me` | `{"id","username"}` |
 | `GET /api/media?kind=video\|comic&actor=<name>` | `{"items":[Media]}` sorted by title; `400` on a bad `kind` or empty `actor` |
 | `GET /api/media/{id}` | `Media`, or `404` |
 | `GET /api/media/{id}/thumbnail?v=` | JPEG for a video (`202` + `Retry-After` while extraction is pending), page 1 for a comic; immutable with the current `v` |

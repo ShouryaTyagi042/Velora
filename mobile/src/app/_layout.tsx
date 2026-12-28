@@ -1,38 +1,60 @@
 import { Stack, ThemeProvider } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
+import { AuthProvider, useAuth } from '@/auth/AuthProvider';
 import { reconcile } from '@/progress/store';
 import { SettingsProvider } from '@/settings/settings';
 import { useNavigationTheme } from '@/theme/theme';
 
-export default function RootLayout() {
-  const theme = useNavigationTheme();
+void SplashScreen.preventAutoHideAsync().catch(() => {});
 
-  // Push any progress saved locally but never acknowledged (the app was killed mid-film).
+function Navigator() {
+  const { state } = useAuth();
+  const signedIn = state.status === 'signedIn';
+
   useEffect(() => {
-    void reconcile();
-  }, []);
+    if (state.status !== 'loading') void SplashScreen.hideAsync().catch(() => {});
+    // Push any progress saved locally but never acknowledged (the app was killed mid-film).
+    if (signedIn) void reconcile();
+  }, [state.status, signedIn]);
+
+  if (state.status === 'loading') return null; // the splash screen stays up while the token loads
 
   return (
+    <Stack screenOptions={{ headerBackButtonDisplayMode: 'minimal' }}>
+      <Stack.Protected guard={signedIn}>
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="media/[id]" options={{ title: '', headerTransparent: true }} />
+        <Stack.Screen
+          name="player/[id]"
+          options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'fade' }}
+        />
+        <Stack.Screen
+          name="reader/[id]"
+          options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'fade' }}
+        />
+      </Stack.Protected>
+      <Stack.Protected guard={!signedIn}>
+        <Stack.Screen name="login" options={{ headerShown: false, animation: 'fade' }} />
+      </Stack.Protected>
+    </Stack>
+  );
+}
+
+export default function RootLayout() {
+  const theme = useNavigationTheme();
+  return (
     <GestureHandlerRootView style={styles.root}>
-      <SettingsProvider>
-        <ThemeProvider value={theme}>
-          <Stack screenOptions={{ headerBackButtonDisplayMode: 'minimal' }}>
-            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-            <Stack.Screen name="media/[id]" options={{ title: '', headerTransparent: true }} />
-            <Stack.Screen
-              name="player/[id]"
-              options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'fade' }}
-            />
-            <Stack.Screen
-              name="reader/[id]"
-              options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'fade' }}
-            />
-          </Stack>
-        </ThemeProvider>
-      </SettingsProvider>
+      <AuthProvider>
+        <SettingsProvider>
+          <ThemeProvider value={theme}>
+            <Navigator />
+          </ThemeProvider>
+        </SettingsProvider>
+      </AuthProvider>
     </GestureHandlerRootView>
   );
 }

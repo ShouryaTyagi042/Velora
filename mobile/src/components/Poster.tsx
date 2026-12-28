@@ -2,6 +2,7 @@ import { Image } from 'expo-image';
 import { useState } from 'react';
 import { StyleSheet, View, type ViewStyle } from 'react-native';
 
+import { authedSource } from '@/api/client';
 import { thumbnailUrl, type Media } from '@/api/media';
 import { motion, radius, space, useColors, useReduceMotion } from '@/theme/theme';
 
@@ -21,7 +22,7 @@ export function Poster({ media, style, large }: { media: Media; style?: ViewStyl
     <View style={[styles.frame, { aspectRatio: aspect, backgroundColor: c.surfaceAlt }, style]}>
       {uri && failed !== uri ? (
         <Image
-          source={{ uri }}
+          source={authedSource(uri)}
           style={StyleSheet.absoluteFill}
           contentFit="cover"
           cachePolicy="disk"

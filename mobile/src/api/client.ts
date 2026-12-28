@@ -1,3 +1,5 @@
+import { authHeaders, notifyUnauthorized } from '@/auth/token';
+
 // The one place the app talks HTTP. Every request goes through here so the base URL,
 // error envelope parsing and (from M11) the auth header live in one file.
 
@@ -45,16 +47,18 @@ async function request<T>(method: string, path: string, body: unknown, opts: Req
     res = await fetch(`${baseUrl}${path}`, {
       method,
       signal: opts.signal,
-      headers:
-        body === undefined
-          ? { Accept: 'application/json' }
-          : { Accept: 'application/json', 'Content-Type': 'application/json' },
+      headers: {
+        Accept: 'application/json',
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...authHeaders(),
+      },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch (e) {
     if (isAbort(e)) throw e;
     throw new ApiError(0, 'network', `Can't reach the server at ${baseUrl}`);
   }
+  if (res.status === 401 && path !== '/api/auth/login') notifyUnauthorized(); // session expired or revoked
   if (!res.ok) throw await toApiError(res);
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
@@ -70,4 +74,9 @@ export function query(params: Record<string, string | number | undefined>): stri
     .filter(([, v]) => v !== undefined && v !== '')
     .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`);
   return parts.length ? `?${parts.join('&')}` : '';
+}
+
+/** An image/video source with the session header: media URLs are protected like the API. */
+export function authedSource(uri: string) {
+  return { uri, headers: authHeaders() };
 }

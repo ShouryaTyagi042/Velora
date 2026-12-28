@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ShouryaTyagi042/Velora/server/internal/auth"
 	"github.com/ShouryaTyagi042/Velora/server/internal/media"
 	"github.com/ShouryaTyagi042/Velora/server/internal/media/repotest"
 	"github.com/ShouryaTyagi042/Velora/server/internal/progress"
@@ -121,6 +122,9 @@ func TestProgressGuardAndContinue(t *testing.T) {
 	ctx := context.Background()
 	mr, pr := NewMediaRepo(db), NewProgressRepo(db)
 	mod := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	if _, err := db.Exec(`insert into users (username, password_hash) values ('one', 'x'), ('two', 'x')`); err != nil {
+		t.Fatal(err)
+	}
 	mr.Sync(ctx, []media.Media{
 		{Fingerprint: "v", Kind: media.KindVideo, Title: "V", RelPath: "movies/v.mp4", SizeBytes: 1, ModTime: mod},
 		{Fingerprint: "c", Kind: media.KindComic, Title: "C", RelPath: "comics/c", SizeBytes: 1, ModTime: mod,
@@ -161,5 +165,46 @@ func TestProgressGuardAndContinue(t *testing.T) {
 	}
 	if _, err := pr.Get(ctx, 2, ids["V"]); !errors.Is(err, progress.ErrNotFound) {
 		t.Fatalf("other user sees progress: %v", err)
+	}
+}
+
+func TestAuthRepo(t *testing.T) {
+	db := fresh(t)
+	ctx := context.Background()
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	svc := &auth.Service{Store: NewAuthRepo(db), Now: func() time.Time { return now }, Cost: 4}
+	if _, err := svc.CreateUser(ctx, "Me", "long enough"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateUser(ctx, "me", "long enough"); !errors.Is(err, auth.ErrUserExists) {
+		t.Fatalf("case-insensitive duplicate: %v", err)
+	}
+	tok, u, _, err := svc.Login(ctx, "ME", "long enough")
+	if err != nil || u.Username != "Me" {
+		t.Fatalf("login = %+v, %v", u, err)
+	}
+	if got, err := svc.Authenticate(ctx, tok); err != nil || got.ID != u.ID {
+		t.Fatalf("authenticate = %+v, %v", got, err)
+	}
+	var stored string
+	db.QueryRow(`select token_hash from sessions`).Scan(&stored)
+	if stored == tok || stored != auth.HashToken(tok) {
+		t.Fatal("token stored in the clear")
+	}
+	if err := svc.SetPassword(ctx, "me", "a new password"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Authenticate(ctx, tok); !errors.Is(err, auth.ErrNoSession) {
+		t.Fatalf("session survived a password change: %v", err)
+	}
+	// Progress rows now need a real user.
+	mr, pr := NewMediaRepo(db), NewProgressRepo(db)
+	mr.Sync(ctx, []media.Media{{Fingerprint: "v", Kind: media.KindVideo, Title: "V", RelPath: "movies/v.mp4", SizeBytes: 1, ModTime: now}}, now)
+	items, _ := mr.List(ctx, media.ListFilter{})
+	if _, err := pr.PutVideo(ctx, u.ID, items[0].ID, 1, 100, now); err != nil {
+		t.Fatalf("progress for real user: %v", err)
+	}
+	if _, err := pr.PutVideo(ctx, 9999, items[0].ID, 1, 100, now); err == nil {
+		t.Fatal("progress for a nonexistent user accepted")
 	}
 }

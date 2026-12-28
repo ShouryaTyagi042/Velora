@@ -1,13 +1,17 @@
 package api
 
-import "net/http"
+import (
+	"net/http"
 
-// userID is the requesting user. Everyone is user 1 until M11 adds sessions.
+	"github.com/ShouryaTyagi042/Velora/server/internal/auth"
+)
+
+const userKey ctxKey = 100
+
+// userID is the signed-in user. Without auth configured (tests of other features), it is 1.
 func userID(r *http.Request) int64 {
-	if id, ok := r.Context().Value(userKey).(int64); ok {
-		return id
+	if u, ok := r.Context().Value(userKey).(auth.User); ok {
+		return u.ID
 	}
 	return 1
 }
-
-const userKey ctxKey = 100

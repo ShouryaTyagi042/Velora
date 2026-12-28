@@ -1,8 +1,9 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback } from 'react';
-import { FlatList, RefreshControl, ScrollView, StyleSheet, View, type ListRenderItem } from 'react-native';
+import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View, type ListRenderItem } from 'react-native';
 
 import { getContinue, listMedia, type Media } from '@/api/media';
+import { useAuth } from '@/auth/AuthProvider';
 import { EmptyView } from '@/components/EmptyView';
 import { ErrorView } from '@/components/ErrorView';
 import { Skeleton } from '@/components/Skeleton';
@@ -37,6 +38,7 @@ function Row({ title, items }: { title: string; items: Media[] }) {
 }
 
 export default function Home() {
+  const { signOut } = useAuth();
   // Recently added, newest first (M12 moves the sort and limit to the server), plus Continue.
   const { state, refetch } = useAsync(async (signal) => {
     const [{ items }, cont] = await Promise.all([listMedia({}, { signal }), getContinue({ signal })]);
@@ -80,7 +82,19 @@ export default function Home() {
       </ScrollView>
     );
 
-  return <Screen title="Velora">{body}</Screen>;
+  return (
+    <Screen
+      title="Velora"
+      trailing={
+        <Pressable accessibilityRole="button" accessibilityLabel="Sign out" onPress={() => void signOut()} hitSlop={12}>
+          <Text variant="caption" muted>
+            Sign out
+          </Text>
+        </Pressable>
+      }>
+      {body}
+    </Screen>
+  );
 }
 
 const styles = StyleSheet.create({

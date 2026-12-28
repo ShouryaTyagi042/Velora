@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Pressable, StatusBar, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { authedSource } from '@/api/client';
 import { streamUrl } from '@/api/media';
 import { Button } from '@/components/Button';
 import { Icon, type IconName } from '@/components/Icon';
@@ -53,7 +54,7 @@ export default function Player() {
   const insets = useSafeAreaInsets();
   const viewRef = useRef<VideoView>(null);
 
-  const player = useVideoPlayer(streamUrl(id), (p) => {
+  const player = useVideoPlayer(authedSource(streamUrl(id)), (p) => {
     p.timeUpdateEventInterval = 0.5;
     p.keepScreenOnWhilePlaying = true;
     p.staysActiveInBackground = false;
@@ -113,7 +114,7 @@ export default function Player() {
             'The file may have moved, or it is in a format this phone can’t decode (iPhone can’t play MKV or WebM).'}
         </Text>
         <View style={styles.errorActions}>
-          <Button title="Try again" onPress={() => player.replace(streamUrl(id))} />
+          <Button title="Try again" onPress={() => player.replace(authedSource(streamUrl(id)))} />
           <Button title="Close" variant="secondary" onPress={() => router.back()} />
         </View>
       </View>

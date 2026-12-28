@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/ShouryaTyagi042/Velora/server/internal/api"
+	"github.com/ShouryaTyagi042/Velora/server/internal/auth"
 	"github.com/ShouryaTyagi042/Velora/server/internal/extractor"
 	"github.com/ShouryaTyagi042/Velora/server/internal/ffmpeg"
 	"github.com/ShouryaTyagi042/Velora/server/internal/library"
@@ -129,8 +130,13 @@ func run() error {
 	}
 
 	srv := &http.Server{
-		Addr:              addr,
-		Handler:           api.NewHandler(api.Deps{Media: repo, Library: lib, Files: root, Cache: cache, Progress: postgres.NewProgressRepo(db)}),
+		Addr: addr,
+		Handler: api.NewHandler(api.Deps{
+			Media: repo, Library: lib, Files: root, Cache: cache,
+			Progress:   postgres.NewProgressRepo(db),
+			Auth:       &auth.Service{Store: postgres.NewAuthRepo(db)},
+			TrustProxy: os.Getenv("VELORA_TRUSTED_PROXY") == "1",
+		}),
 		ReadHeaderTimeout: 5 * time.Second,   // Slowloris: a silent client can't hold a goroutine forever
 		IdleTimeout:       120 * time.Second, // keep-alive connections don't live forever
 		// No WriteTimeout: a film streams for hours.
