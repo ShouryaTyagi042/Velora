@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback } from 'react';
 import {
+  ActivityIndicator,
   FlatList,
   Pressable,
   RefreshControl,
@@ -10,9 +11,10 @@ import {
   type ListRenderItem,
 } from 'react-native';
 
-import { listActors, listMedia, type Media, type MediaKind } from '@/api/media';
+import { listActors, type Media, type MediaKind } from '@/api/media';
 import { haptic } from '@/haptics';
 import { useAsync } from '@/hooks/useAsync';
+import { usePagedList } from '@/hooks/usePagedList';
 import { hitTarget, radius, space, useColors } from '@/theme/theme';
 
 import { EmptyView } from './EmptyView';
@@ -77,7 +79,7 @@ export function LibraryScreen({ kind, title }: { kind: MediaKind; title: string 
   const cardWidth = (width - space.lg * 2 - space.md * (COLUMNS - 1)) / COLUMNS;
   const aspect = kind === 'video' ? 16 / 9 : 2 / 3;
 
-  const { state, refetch } = useAsync((signal) => listMedia({ kind, actor }, { signal }), [kind, actor]);
+  const { state, items, loadMore, loadingMore, refetch } = usePagedList({ kind, actor });
   const renderItem: ListRenderItem<Media> = useCallback(
     ({ item }) => <MediaCard media={item} width={cardWidth} />,
     [cardWidth],
@@ -86,12 +88,15 @@ export function LibraryScreen({ kind, title }: { kind: MediaKind; title: string 
   let body;
   if (state.status === 'error' && !state.data) {
     body = <ErrorView error={state.error} onRetry={refetch} />;
-  } else if (!state.data) {
+  } else if (!items) {
     body = <CardGridSkeleton columns={COLUMNS} cardWidth={cardWidth} aspect={aspect} />;
   } else {
     body = (
       <FlatList
-        data={state.data.items}
+        data={items}
+        onEndReached={loadMore}
+        onEndReachedThreshold={0.6}
+        ListFooterComponent={loadingMore ? <ActivityIndicator style={styles.footer} /> : undefined}
         keyExtractor={(m) => m.id}
         renderItem={renderItem}
         numColumns={COLUMNS}
@@ -133,6 +138,7 @@ export function LibraryScreen({ kind, title }: { kind: MediaKind; title: string 
 const styles = StyleSheet.create({
   content: { paddingHorizontal: space.lg, paddingBottom: space.xxl, gap: space.lg, flexGrow: 1 },
   row: { gap: space.md },
+  footer: { paddingVertical: space.lg },
   bar: { marginHorizontal: space.lg, marginBottom: space.md, borderRadius: radius.pill },
   barContent: { padding: space.xs, gap: space.xs },
   chip: {

@@ -63,9 +63,26 @@ func (s *Store) List(ctx context.Context, f media.ListFilter) ([]media.Media, er
 	}
 	s.mu.RUnlock()
 
-	slices.SortFunc(out, func(a, b media.Media) int {
+	order := func(a, b media.Media) int {
 		return cmp.Or(cmp.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title)), cmp.Compare(a.ID, b.ID))
-	})
+	}
+	if f.Sort == media.SortRecent {
+		order = func(a, b media.Media) int {
+			return cmp.Or(b.AddedAt.Compare(a.AddedAt), cmp.Compare(b.ID, a.ID))
+		}
+	}
+	slices.SortFunc(out, order)
+	if f.After != nil {
+		pivot := media.Media{Title: f.After.Title, AddedAt: f.After.AddedAt, ID: f.After.ID}
+		i := 0
+		for i < len(out) && order(out[i], pivot) <= 0 {
+			i++
+		}
+		out = out[i:]
+	}
+	if f.Limit > 0 && len(out) > f.Limit {
+		out = out[:f.Limit]
+	}
 	return out, nil
 }
 

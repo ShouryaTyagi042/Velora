@@ -132,7 +132,7 @@ func (h *progressHandlers) continueHandler(w http.ResponseWriter, r *http.Reques
 	if err != nil {
 		return err
 	}
-	respondJSON(w, http.StatusOK, continueResponse{Watching: watching, Reading: reading})
+	respondJSONCached(w, r, continueResponse{Watching: watching, Reading: reading})
 	return nil
 }
 

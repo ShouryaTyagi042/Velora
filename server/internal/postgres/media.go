@@ -97,14 +97,37 @@ func scanMedia(row scanner, extra ...any) (media.Media, error) {
 }
 
 func (r *MediaRepo) List(ctx context.Context, f media.ListFilter) ([]media.Media, error) {
-	rows, err := r.db.QueryContext(ctx, selectMedia("")+`
-		where m.missing_since is null
+	args := []any{string(f.Kind), f.Actor, likeEscape(f.Query)}
+	where := `where m.missing_since is null
 		  and ($1::text = '' or m.kind = $1)
 		  and ($2::text = '' or exists (
 		      select 1 from media_actors ma join actors a on a.id = ma.actor_id
 		      where ma.media_id = m.id and a.name = $2))
-		  and ($3::text = '' or m.title ilike '%' || $3 || '%' escape '\')
-		order by lower(m.title), m.id`, string(f.Kind), f.Actor, likeEscape(f.Query))
+		  and ($3::text = '' or m.title ilike '%' || $3 || '%' escape '\')`
+	order := ` order by lower(m.title), m.id`
+	if f.Sort == media.SortRecent {
+		order = ` order by m.added_at desc, m.id desc`
+	}
+	if f.After != nil {
+		id, err := strconv.ParseInt(f.After.ID, 10, 64)
+		if err != nil {
+			return nil, fmt.Errorf("cursor id %q: %w", f.After.ID, media.ErrNotFound)
+		}
+		// Row comparisons match the order by column for column, so the index serves the seek.
+		if f.Sort == media.SortRecent {
+			args = append(args, f.After.AddedAt, id)
+			where += ` and (m.added_at, m.id) < ($4, $5)`
+		} else {
+			args = append(args, f.After.Title, id)
+			where += ` and (lower(m.title), m.id) > (lower($4), $5)`
+		}
+	}
+	limit := ""
+	if f.Limit > 0 {
+		args = append(args, f.Limit)
+		limit = fmt.Sprintf(" limit $%d", len(args))
+	}
+	rows, err := r.db.QueryContext(ctx, selectMedia("")+"\n"+where+order+limit, args...)
 	if err != nil {
 		return nil, err
 	}

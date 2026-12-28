@@ -1,7 +1,11 @@
 package api
 
 import (
+	"encoding/base64"
+	"encoding/json"
+	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/ShouryaTyagi042/Velora/server/internal/media"
@@ -16,7 +20,30 @@ type mediaHandlers struct {
 }
 
 type listResponse struct {
-	Items []media.Media `json:"items"`
+	Items      []media.Media `json:"items"`
+	NextCursor string        `json:"nextCursor,omitempty"`
+}
+
+const (
+	defaultLimit = 60
+	maxLimit     = 200
+)
+
+func encodeCursor(c media.Cursor) string {
+	b, _ := json.Marshal(c)
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+func decodeCursor(s string) (*media.Cursor, error) {
+	b, err := base64.RawURLEncoding.DecodeString(s)
+	if err != nil || len(b) > 1024 {
+		return nil, validation("after is not a valid cursor")
+	}
+	var c media.Cursor
+	if err := json.Unmarshal(b, &c); err != nil || c.ID == "" {
+		return nil, validation("after is not a valid cursor")
+	}
+	return &c, nil
 }
 
 func (h *mediaHandlers) list(w http.ResponseWriter, r *http.Request) error {
@@ -31,14 +58,46 @@ func (h *mediaHandlers) list(w http.ResponseWriter, r *http.Request) error {
 	if len(f.Query) > maxActorLen {
 		return validation("q must be at most %d bytes", maxActorLen)
 	}
+	switch q.Get("sort") {
+	case "", "title":
+		f.Sort = media.SortTitle
+	case "recent":
+		f.Sort = media.SortRecent
+	default:
+		return validation("sort must be title or recent")
+	}
+	limit := defaultLimit
+	if v := q.Get("limit"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > maxLimit {
+			return validation("limit must be 1-%d", maxLimit)
+		}
+		limit = n
+	}
+	f.Limit = limit + 1 // one extra row says whether there is a next page
+	if v := q.Get("after"); v != "" {
+		c, err := decodeCursor(v)
+		if err != nil {
+			return err
+		}
+		f.After = c
+	}
 	items, err := h.repo.List(r.Context(), f)
+	if errors.Is(err, media.ErrNotFound) {
+		return validation("after is not a valid cursor")
+	}
 	if err != nil {
 		return err
+	}
+	var next string
+	if len(items) > limit {
+		items = items[:limit]
+		next = encodeCursor(media.CursorAfter(items[limit-1]))
 	}
 	if err := attachProgress(r, h.progress, items); err != nil {
 		return err
 	}
-	respondJSON(w, http.StatusOK, listResponse{Items: items})
+	respondJSONCached(w, r, listResponse{Items: items, NextCursor: next})
 	return nil
 }
 

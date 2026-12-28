@@ -10,6 +10,31 @@ type ListFilter struct {
 	Kind  Kind   // "" = any kind
 	Actor string // "" = any actor; matches an actor name exactly, folder or manual
 	Query string // "" = no search; otherwise a case-insensitive substring of the title
+
+	Sort  Sort    // SortTitle (default) or SortRecent
+	Limit int     // 0 = no limit
+	After *Cursor // keyset pagination: items strictly after this one in Sort order
+}
+
+// Sort orders a list.
+type Sort string
+
+const (
+	SortTitle  Sort = "title"  // lower(title), id ascending
+	SortRecent Sort = "recent" // added_at, id descending
+)
+
+// Cursor is the position of the last item of a page. Keyset pagination: "after (title, id)"
+// is an index seek however deep the page, where OFFSET n reads and throws away n rows.
+type Cursor struct {
+	Title   string    `json:"t,omitempty"`
+	AddedAt time.Time `json:"a,omitempty"`
+	ID      string    `json:"i"`
+}
+
+// CursorAfter is the cursor that continues a list after m.
+func CursorAfter(m Media) Cursor {
+	return Cursor{Title: m.Title, AddedAt: m.AddedAt, ID: m.ID}
 }
 
 // Repository is declared here, by its consumers, not by its implementations.

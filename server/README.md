@@ -53,6 +53,14 @@ timestamp more than 5 min in the future is clamped to now. A video counts as fin
 of the end (30 s to 5 min), a comic on its last page. Every `Media` response carries the
 requester's `progress`.
 
+## Performance
+
+Lists use keyset pagination (`after` = the last item's sort key + id), so every page is an index
+seek; title search uses a trigram index. List and Continue responses carry a body-hash `ETag`
+with `Cache-Control: private, no-cache` (304 when unchanged); thumbnails and pages with the current
+`?v=` are `immutable`. Measured on 100k rows in `bench/README.md` (and ADR 009): every list
+query under 1 ms after migration 0008, search under 3 ms. No Redis.
+
 ## Database
 
 `createdb velora && createdb velora_test`. Migrations live in `migrations/` (plain SQL, embedded in
@@ -100,7 +108,7 @@ needs `Authorization: Bearer <token>` — media URLs (stream, pages, thumbnails)
 | `POST /api/auth/login` `{"username","password"}` | `{"token","expiresAt","user"}`; `401` wrong credentials; `429` after 5 quick tries |
 | `POST /api/auth/logout` | `204`; the token stops working |
 | `GET /api/auth/me` | `{"id","username"}` |
-| `GET /api/media?kind=video\|comic&actor=<name>` | `{"items":[Media]}` sorted by title; `400` on a bad `kind` or empty `actor` |
+| `GET /api/media?kind=&actor=&q=&sort=title\|recent&limit=&after=` | `{"items":[Media],"nextCursor"}`: 60 per page by default (max 200); pass `nextCursor` as `after` for the next page; ETag/304 |
 | `GET /api/media/{id}` | `Media`, or `404` |
 | `GET /api/media/{id}/thumbnail?v=` | JPEG for a video (`202` + `Retry-After` while extraction is pending), page 1 for a comic; immutable with the current `v` |
 | `GET\|HEAD /api/media/{id}/stream` | the video file: `200`, `206` + `Content-Range` for `Range`, `416` past the end, `304` on `If-Modified-Since`; `400` for a comic |
@@ -108,7 +116,7 @@ needs `Authorization: Bearer <token>` — media URLs (stream, pages, thumbnails)
 | `GET /api/media/{id}/pages/{n}?v=` | page `n` (1-based) as an image; `immutable` when `v` is the current version; `400` junk `n`, `404` out of range |
 | `PUT /api/media/{id}/progress` | video `{"positionMs","durationMs","clientTs"}` / comic `{"page","pageCount","clientTs"}` → the row as stored; an older `clientTs` is accepted and ignored |
 | `GET /api/media/{id}/progress` | the row, or `404` if never started |
-| `GET /api/continue` | `{"watching":[Media],"reading":[Media]}`: unfinished, most recent first (20 each) |
+| `GET /api/continue` | `{"watching":[Media],"reading":[Media]}`: unfinished, most recent first (20 each); ETag/304 |
 | `GET /api/actors` | `{"items":[{"name","videoCount"}]}` |
 | `POST /api/media/{id}/actors` `{"name"}` | `200` Media; idempotent; `400` for a comic or a bad name |
 | `DELETE /api/media/{id}/actors/{name}` | `204`; `409` for a folder actor; `404` if not linked |

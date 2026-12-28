@@ -39,10 +39,12 @@ function Row({ title, items }: { title: string; items: Media[] }) {
 
 export default function Home() {
   const { signOut } = useAuth();
-  // Recently added, newest first (M12 moves the sort and limit to the server), plus Continue.
+  // Recently added (sorted and limited by the server, on an index), plus Continue.
   const { state, refetch } = useAsync(async (signal) => {
-    const [{ items }, cont] = await Promise.all([listMedia({}, { signal }), getContinue({ signal })]);
-    const recent = [...items].sort((a, b) => b.addedAt.localeCompare(a.addedAt)).slice(0, RECENT);
+    const [{ items: recent }, cont] = await Promise.all([
+      listMedia({ sort: 'recent', limit: RECENT }, { signal }),
+      getContinue({ signal }),
+    ]);
     return { recent, ...cont };
   }, []);
   // Progress changes while the player is open; refresh when Home comes back into view.

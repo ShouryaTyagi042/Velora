@@ -5,6 +5,7 @@ package repotest
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -47,6 +48,7 @@ func Run(t *testing.T, fresh func(t *testing.T) Store) {
 		"MissingDropsOut":             testMissing,
 		"AddActorRules":               testAddActorRules,
 		"RemoveActorRules":            testRemoveActorRules,
+		"KeysetPagination":            testPagination,
 	}
 	names := make([]string, 0, len(tests))
 	for n := range tests {
@@ -290,5 +292,49 @@ func testRemoveActorRules(t *testing.T, s Store) {
 	}
 	if err := s.RemoveActor(ctx, "424242", "M"); !errors.Is(err, media.ErrNotFound) {
 		t.Fatalf("remove unknown media err = %v", err)
+	}
+}
+
+func testPagination(t *testing.T, s Store) {
+	ctx := context.Background()
+	var items []media.Media
+	for i := range 7 {
+		items = append(items, video(fmt.Sprintf("movies/v%d.mp4", i), fmt.Sprintf("Title %c", 'G'-i), ""))
+	}
+	items = append(items, video("movies/dup.mp4", "title c", "")) // same lower(title) as "Title C": id breaks the tie
+	for i, m := range items {
+		sync(t, s, t0.Add(time.Duration(i)*time.Minute), append(items[:i:i], m)...) // added one by one: distinct added_at
+	}
+	for _, sort := range []media.Sort{media.SortTitle, media.SortRecent} {
+		all, _ := s.List(ctx, media.ListFilter{Sort: sort})
+		if len(all) != 8 {
+			t.Fatalf("%s: %d items", sort, len(all))
+		}
+		var paged []media.Media
+		f := media.ListFilter{Sort: sort, Limit: 3}
+		for range 10 {
+			page, err := s.List(ctx, f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			paged = append(paged, page...)
+			if len(page) < 3 {
+				break
+			}
+			c := media.CursorAfter(page[len(page)-1])
+			f.After = &c
+		}
+		if len(paged) != len(all) {
+			t.Fatalf("%s: paged %d items, want %d", sort, len(paged), len(all))
+		}
+		for i := range all {
+			if paged[i].ID != all[i].ID {
+				t.Fatalf("%s: page order differs at %d: %s vs %s", sort, i, paged[i].Title, all[i].Title)
+			}
+		}
+	}
+	recent, _ := s.List(ctx, media.ListFilter{Sort: media.SortRecent, Limit: 1})
+	if recent[0].Title != "title c" {
+		t.Fatalf("most recent = %q", recent[0].Title)
 	}
 }
