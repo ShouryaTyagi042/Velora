@@ -27,6 +27,7 @@ type Deps struct {
 	Cache    Files          // the cache root (thumbnails, previews, shorts)
 	Progress progress.Store // nil disables progress endpoints
 	Auth     *auth.Service  // nil: no authentication (tests only — main always sets it)
+	Shorts   ShortsStore    // nil disables the shorts endpoints
 	// TrustProxy reads the client IP from X-Forwarded-For (behind Caddy, M16).
 	TrustProxy bool
 }
@@ -45,6 +46,12 @@ func NewHandler(d Deps) http.Handler {
 		mux.Handle("PUT /api/media/{id}/progress", HandlerE(ph.put))
 		mux.Handle("GET /api/media/{id}/progress", HandlerE(ph.get))
 		mux.Handle("GET /api/continue", HandlerE(ph.continueHandler))
+	}
+
+	if d.Shorts != nil && d.Cache != nil {
+		sh := &shortsHandlers{store: d.Shorts, cache: d.Cache}
+		mux.Handle("GET /api/shorts", HandlerE(sh.feed))
+		mux.Handle("GET /api/shorts/{id}/{file}", HandlerE(sh.clip))
 	}
 
 	a := &actorHandlers{repo: d.Media}

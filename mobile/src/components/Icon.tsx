@@ -22,6 +22,8 @@ const icons = {
   back10: { ios: 'gobackward.10', android: 'replay_10', glyph: '↺' },
   fwd10: { ios: 'goforward.10', android: 'forward_10', glyph: '↻' },
   settings: { ios: 'gearshape', android: 'settings', glyph: '⚙' },
+  mute: { ios: 'speaker.slash.fill', android: 'volume_off', glyph: '🔇' },
+  sound: { ios: 'speaker.wave.2.fill', android: 'volume_up', glyph: '🔊' },
 } satisfies Record<string, { ios: SFSymbol; android: AndroidSymbol; glyph: string }>;
 
 export type IconName = keyof typeof icons;

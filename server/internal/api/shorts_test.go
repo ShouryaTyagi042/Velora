@@ -1,0 +1,77 @@
+package api
+
+import (
+	"context"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/ShouryaTyagi042/Velora/server/internal/media"
+	"github.com/ShouryaTyagi042/Velora/server/internal/memstore"
+	"github.com/ShouryaTyagi042/Velora/server/internal/shorts"
+)
+
+type fakeShorts struct{ items []shorts.FeedItem }
+
+func (f fakeShorts) ShortsFeed(_ context.Context, _ string, after *shorts.FeedCursor, limit int) ([]shorts.FeedItem, error) {
+	start := 0
+	if after != nil {
+		for i, it := range f.items {
+			if it.MediaID == after.ID {
+				start = i + 1
+			}
+		}
+	}
+	end := min(start+limit, len(f.items))
+	return f.items[start:end], nil
+}
+
+func (f fakeShorts) ShortClip(context.Context, string, int) (string, string, error) {
+	return "", "", media.ErrNotFound
+}
+
+func TestShortsFeedEndpoint(t *testing.T) {
+	cache, _ := os.OpenRoot(t.TempDir())
+	defer cache.Close()
+	store := fakeShorts{items: []shorts.FeedItem{
+		{MediaID: "1", Kind: "video", Title: "V", Version: "9", Key: "a", Clips: []shorts.Clip{{N: 0, StartMs: 5, DurationMs: 30_000}, {N: 1, StartMs: 50, DurationMs: 30_000}}},
+		{MediaID: "2", Kind: "comic", Title: "C", Version: "8", Key: "b", PageCount: 40},
+		{MediaID: "3", Kind: "video", Title: "W", Version: "7", Key: "c", Clips: []shorts.Clip{{N: 0, StartMs: 0, DurationMs: 20_000}}},
+	}}
+	h := NewHandler(Deps{Media: memstore.New(), Cache: cache, Shorts: store})
+	get := func(p string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("GET", p, nil))
+		return rec
+	}
+	first := decodeBody[shortsResponse](t, get("/api/shorts?seed=s1&limit=2"))
+	if first.Seed != "s1" || len(first.Items) != 2 || first.NextCursor == "" {
+		t.Fatalf("first page = %+v", first)
+	}
+	v, c := first.Items[0], first.Items[1]
+	if !strings.HasPrefix(v.ClipURL, "/api/shorts/1/") || !strings.HasSuffix(v.ClipURL, ".mp4?v=9") || v.DurationMs != 30_000 {
+		t.Errorf("video item = %+v", v)
+	}
+	if c.PageCount != 6 || c.StartPage < 2 || len(c.PageURLs) != 6 || !strings.Contains(c.PageURLs[0], "/api/media/2/pages/") {
+		t.Errorf("comic item = %+v", c)
+	}
+	second := decodeBody[shortsResponse](t, get("/api/shorts?seed=s1&limit=2&cursor="+first.NextCursor))
+	if len(second.Items) != 1 || second.Items[0].MediaID != "3" || second.NextCursor != "" {
+		t.Fatalf("second page = %+v", second)
+	}
+	if s := decodeBody[shortsResponse](t, get("/api/shorts")); len(s.Seed) != 16 {
+		t.Errorf("no seed given: got %q", s.Seed)
+	}
+	for _, bad := range []string{"cursor=!!", "cursor=e30", "limit=0", "limit=99", "seed=" + strings.Repeat("x", 65)} {
+		if rec := get("/api/shorts?" + bad); rec.Code != 400 {
+			t.Errorf("%s = %d", bad, rec.Code)
+		}
+	}
+	if rec := get("/api/shorts/1/0.mp4"); rec.Code != 404 {
+		t.Errorf("missing clip = %d", rec.Code)
+	}
+	if rec := get("/api/shorts/1/x.mp4"); rec.Code != 404 {
+		t.Errorf("junk clip name = %d", rec.Code)
+	}
+}

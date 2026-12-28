@@ -13,6 +13,7 @@ import (
 	"github.com/ShouryaTyagi042/Velora/server/internal/media"
 	"github.com/ShouryaTyagi042/Velora/server/internal/media/repotest"
 	"github.com/ShouryaTyagi042/Velora/server/internal/progress"
+	"github.com/ShouryaTyagi042/Velora/server/internal/shorts"
 	"github.com/ShouryaTyagi042/Velora/server/migrations"
 )
 
@@ -254,4 +255,79 @@ func mustList(t *testing.T, r *MediaRepo) []media.Media {
 		t.Fatal(err)
 	}
 	return items
+}
+
+func TestShortsFeedPaging(t *testing.T) {
+	db := fresh(t)
+	ctx := context.Background()
+	r := NewMediaRepo(db)
+	mod := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	var found []media.Media
+	for i := range 12 {
+		found = append(found, media.Media{Fingerprint: fmt.Sprintf("v%d", i), Kind: media.KindVideo, Title: fmt.Sprintf("V%d", i),
+			RelPath: fmt.Sprintf("movies/v%d.mp4", i), SizeBytes: 1, ModTime: mod})
+	}
+	for i := range 5 {
+		found = append(found, media.Media{Fingerprint: fmt.Sprintf("c%d", i), Kind: media.KindComic, Title: fmt.Sprintf("C%d", i),
+			RelPath: fmt.Sprintf("comics/c%d", i), SizeBytes: 1, ModTime: mod, Comic: &media.ComicMeta{PageCount: 10, Pages: make([]string, 10)}})
+	}
+	r.Sync(ctx, found, mod)
+	items := mustList(t, r)
+	withClips, clipped := 0, ""
+	for _, m := range items {
+		if m.Kind != media.KindVideo {
+			continue
+		}
+		r.SetVideoMetadata(ctx, m.ID, media.VideoMeta{DurationMs: 600_000}, mod)
+		if withClips < 9 { // three videos have no clips yet: not in the feed
+			r.SetShorts(ctx, m.ID, []shorts.Generated{{Clip: shorts.Clip{N: 0, StartMs: 1000, DurationMs: 30_000}, Path: "x"},
+				{Clip: shorts.Clip{N: 1, StartMs: 9000, DurationMs: 30_000}, Path: "y"}}, mod)
+			withClips++
+			clipped = m.ID
+		}
+	}
+	page := func(seed string, limit int) []string {
+		var ids []string
+		var after *shorts.FeedCursor
+		for range 20 {
+			got, err := r.ShortsFeed(ctx, seed, after, limit)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, it := range got {
+				ids = append(ids, it.MediaID)
+				if it.Kind == "video" && len(it.Clips) != 2 {
+					t.Fatalf("clips = %+v", it.Clips)
+				}
+			}
+			if len(got) < limit {
+				break
+			}
+			after = &shorts.FeedCursor{Key: got[len(got)-1].Key, ID: got[len(got)-1].MediaID}
+		}
+		return ids
+	}
+	a := page("seed-a", 4)
+	if len(a) != 14 { // 9 videos with clips + 5 comics
+		t.Fatalf("feed has %d items", len(a))
+	}
+	seen := map[string]bool{}
+	for _, id := range a {
+		if seen[id] {
+			t.Fatalf("duplicate %s", id)
+		}
+		seen[id] = true
+	}
+	if b := page("seed-a", 5); fmt.Sprint(b) != fmt.Sprint(a) {
+		t.Fatal("same seed, different page size: different order")
+	}
+	if c := page("seed-b", 4); fmt.Sprint(c) == fmt.Sprint(a) {
+		t.Fatal("a new seed should reshuffle")
+	}
+	if p, _, err := r.ShortClip(ctx, clipped, 1); err != nil || p != "y" {
+		t.Fatalf("ShortClip = %q, %v", p, err)
+	}
+	if _, _, err := r.ShortClip(ctx, clipped, 7); !errors.Is(err, media.ErrNotFound) {
+		t.Fatalf("missing clip err = %v", err)
+	}
 }

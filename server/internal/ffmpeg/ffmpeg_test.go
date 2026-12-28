@@ -102,3 +102,26 @@ func TestPreview(t *testing.T) {
 		}
 	}
 }
+
+func TestShort(t *testing.T) {
+	tools, _ := fixture(t)
+	src := filepath.Join(t.TempDir(), "two-min.mp4")
+	cmd := exec.Command(tools.FFmpeg, "-nostdin", "-loglevel", "error",
+		"-f", "lavfi", "-i", "testsrc=size=1920x1080:rate=24", "-f", "lavfi", "-i", "sine=frequency=440",
+		"-t", "120", "-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-y", src)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	dst := filepath.Join(t.TempDir(), "s.mp4")
+	if err := tools.Short(context.Background(), src, dst, 40*time.Second, 30*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	p, err := tools.Probe(context.Background(), dst)
+	if err != nil || p.Height != 720 || p.Duration < 29500*time.Millisecond || p.Duration > 30500*time.Millisecond {
+		t.Fatalf("short = %+v, %v", p, err)
+	}
+	out, err := exec.Command(tools.FFprobe, "-v", "error", "-select_streams", "a", "-show_entries", "stream=channels", "-of", "csv=p=0", dst).Output()
+	if err != nil || string(out) != "2\n" {
+		t.Fatalf("audio channels = %q, %v", out, err)
+	}
+}

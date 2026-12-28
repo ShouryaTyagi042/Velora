@@ -26,6 +26,7 @@ make fmt vet  # gofmt + go vet
 | `VELORA_WORKERS` | `4` | extraction concurrency (ADR 010; measured in `bench/README.md`) |
 | `VELORA_RESCAN_INTERVAL` | off | e.g. `1h`: rescan periodically as well as on demand |
 | `VELORA_TRUSTED_PROXY` | off | `1` behind a reverse proxy you control: client IP from `X-Forwarded-For` (rate limits) |
+| `SHORTS_CLIPS_PER_VIDEO` / `SHORTS_CLIP_MS` | `3` / `30000` | shorts per film and their length (ADR 015) |
 | `VELORA_TEST_DSN` | unset | integration-test database (wiped each run); unset → Postgres tests skip |
 
 Copy `.env.example` to `.env`; the Makefile loads it.
@@ -38,7 +39,8 @@ probes new or changed videos with ffprobe and grabs a frame at 10% with ffmpeg, 
 at a time. Results are keyed on the file's mod time, so unchanged files are never re-done; a file
 ffmpeg can't read is retried at most 3 times per version. After metadata, each round runs derived
 stages through the same workers: the **preview** (four 3 s cuts at 15/35/55/75%, 360p, no audio,
-`+faststart`, into `previews/`), and later the shorts. Media JSON gains `video`
+`+faststart`, into `previews/`) and the **shorts** (3 clips of 30 s spread over 10–85% of the film,
+720p + AAC, into `shorts/<fingerprint>/`; films ≤ 60 s are one whole-file clip). Media JSON gains `video`
 (`durationMs`, `width`, `height`, `codec`, `fps`, `hasThumbnail`) and `version` (for `?v=`).
 
 ## Accounts and sessions (ADR 008)
@@ -128,6 +130,8 @@ needs `Authorization: Bearer <token>` — media URLs (stream, pages, thumbnails)
 | `GET /api/media/{id}/progress` | the row, or `404` if never started |
 | `GET /api/continue` | `{"watching":[Media],"reading":[Media]}`: unfinished, most recent first (20 each); ETag/304 |
 | `GET /api/media/{id}/preview?v=` | the long-press montage (muted 360p MP4, ranges, immutable); `404` until generated |
+| `GET /api/shorts?seed=&cursor=&limit=` | `{"seed","items","nextCursor"}`: a seeded shuffle of video clips (`clipUrl`, `startMs`) and comic page runs (`pageUrls`); no seed = new shuffle |
+| `GET /api/shorts/{id}/{n}.mp4?v=` | one clip (720p, AAC, ranges, immutable) |
 | `GET /api/actors` | `{"items":[{"name","videoCount"}]}` |
 | `POST /api/media/{id}/actors` `{"name"}` | `200` Media; idempotent; `400` for a comic or a bad name |
 | `DELETE /api/media/{id}/actors/{name}` | `204`; `409` for a folder actor; `404` if not linked |

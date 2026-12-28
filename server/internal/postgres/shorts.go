@@ -1,0 +1,149 @@
+package postgres
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"strconv"
+	"time"
+
+	"github.com/ShouryaTyagi042/Velora/server/internal/media"
+	"github.com/ShouryaTyagi042/Velora/server/internal/shorts"
+)
+
+// PendingShorts returns videos with current metadata whose clips are missing or stale.
+func (r *MediaRepo) PendingShorts(ctx context.Context, limit, maxAttempts int) ([]media.PendingVideo, error) {
+	return r.pendingDerived(ctx, `
+		(vm.shorts_source_mod_time is distinct from m.mod_time
+		 or (not exists (select 1 from video_shorts s where s.media_id = m.id) and vm.shorts_attempts < $2))`, limit, maxAttempts)
+}
+
+// SetShorts replaces a video's clips in one transaction: the feed sees the old set or the new.
+func (r *MediaRepo) SetShorts(ctx context.Context, mediaID string, clips []shorts.Generated, sourceMod time.Time) error {
+	id, err := parseID(mediaID)
+	if err != nil {
+		return err
+	}
+	return inTx(ctx, r.db, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `delete from video_shorts where media_id = $1`, id); err != nil {
+			return err
+		}
+		for _, c := range clips {
+			if _, err := tx.ExecContext(ctx, `insert into video_shorts (media_id, n, start_ms, duration_ms, path) values ($1, $2, $3, $4, $5)`,
+				id, c.N, c.StartMs, c.DurationMs, c.Path); err != nil {
+				return err
+			}
+		}
+		_, err := tx.ExecContext(ctx, `update video_metadata set shorts_source_mod_time = $2, shorts_attempts = 0, shorts_error = null
+			where media_id = $1`, id, sourceMod)
+		return err
+	})
+}
+
+func (r *MediaRepo) RecordShortsFailure(ctx context.Context, mediaID, msg string, sourceMod time.Time) error {
+	id, err := parseID(mediaID)
+	if err != nil {
+		return err
+	}
+	if len(msg) > 2000 {
+		msg = msg[:2000]
+	}
+	_, err = r.db.ExecContext(ctx, `update video_metadata set
+		shorts_attempts = case when shorts_source_mod_time is not distinct from $3 then shorts_attempts + 1 else 1 end,
+		shorts_error = $2, shorts_source_mod_time = $3 where media_id = $1`, id, msg, sourceMod)
+	return err
+}
+
+// ShortClip returns one clip's file, for serving.
+func (r *MediaRepo) ShortClip(ctx context.Context, mediaID string, n int) (path string, version string, err error) {
+	id, err := parseID(mediaID)
+	if err != nil {
+		return "", "", err
+	}
+	var mod time.Time
+	err = r.db.QueryRowContext(ctx, `select s.path, m.mod_time from video_shorts s join media m on m.id = s.media_id
+		join video_metadata vm on vm.media_id = m.id
+		where s.media_id = $1 and s.n = $2 and m.missing_since is null and vm.shorts_source_mod_time = m.mod_time`, id, n).Scan(&path, &mod)
+	if err == sql.ErrNoRows {
+		return "", "", fmt.Errorf("short %s/%d: %w", mediaID, n, media.ErrNotFound)
+	}
+	return path, strconv.FormatInt(mod.UnixMilli(), 10), err
+}
+
+// ShortsFeed returns the next page of a seeded feed: every visible comic and every video with
+// current clips, in md5(seed || id) order. The order is a pure function of the seed, so paging
+// with a (key, id) cursor never repeats or skips, and a new seed is a new shuffle — no state on
+// the server.
+func (r *MediaRepo) ShortsFeed(ctx context.Context, seed string, after *shorts.FeedCursor, limit int) ([]shorts.FeedItem, error) {
+	args := []any{seed, limit}
+	cond := ""
+	if after != nil {
+		id, err := strconv.ParseInt(after.ID, 10, 64)
+		if err != nil {
+			return nil, fmt.Errorf("cursor: %w", media.ErrNotFound)
+		}
+		args = append(args, after.Key, id)
+		cond = ` and (md5($1 || m.id::text), m.id) > ($3, $4)`
+	}
+	rows, err := r.db.QueryContext(ctx, `
+		select m.id, m.kind, m.title, m.mod_time, coalesce(cm.page_count, 0), md5($1 || m.id::text) as k
+		from media m
+		left join comic_metadata cm on cm.media_id = m.id
+		left join video_metadata vm on vm.media_id = m.id
+		where m.missing_since is null
+		  and (m.kind = 'comic'
+		       or (vm.shorts_source_mod_time = m.mod_time and exists (select 1 from video_shorts s where s.media_id = m.id)))`+cond+`
+		order by k, m.id
+		limit $2`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var (
+		items []shorts.FeedItem
+		vids  []int64
+		byID  = map[int64]int{}
+	)
+	for rows.Next() {
+		var (
+			it  shorts.FeedItem
+			id  int64
+			mod time.Time
+		)
+		if err := rows.Scan(&id, &it.Kind, &it.Title, &mod, &it.PageCount, &it.Key); err != nil {
+			return nil, err
+		}
+		it.MediaID = strconv.FormatInt(id, 10)
+		it.Version = strconv.FormatInt(mod.UnixMilli(), 10)
+		if it.Kind == "video" {
+			vids = append(vids, id)
+			byID[id] = len(items)
+		}
+		items = append(items, it)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(vids) > 0 {
+		crows, err := r.db.QueryContext(ctx, `select media_id, n, start_ms, duration_ms from video_shorts
+			where media_id = any($1) order by media_id, n`, vids)
+		if err != nil {
+			return nil, err
+		}
+		defer crows.Close()
+		for crows.Next() {
+			var (
+				id int64
+				c  shorts.Clip
+			)
+			if err := crows.Scan(&id, &c.N, &c.StartMs, &c.DurationMs); err != nil {
+				return nil, err
+			}
+			items[byID[id]].Clips = append(items[byID[id]].Clips, c)
+		}
+		if err := crows.Err(); err != nil {
+			return nil, err
+		}
+	}
+	return items, nil
+}

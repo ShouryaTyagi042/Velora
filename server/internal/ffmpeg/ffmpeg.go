@@ -236,3 +236,19 @@ func (t Tools) Preview(ctx context.Context, src, dst string, d time.Duration) er
 		return err
 	})
 }
+
+// Short writes one shorts clip: dur from start, re-encoded so it starts on the exact frame,
+// at most 720p tall (never upscaled), AAC stereo if the source has audio, GOP 48 (2 s at 24 fps)
+// and +faststart for instant playback while swiping.
+func (t Tools) Short(ctx context.Context, src, dst string, start, dur time.Duration) error {
+	return t.atomicWrite(dst, ".mp4", func(tmp string) error {
+		_, err := t.run(ctx, t.FFmpeg, "-nostdin", "-hide_banner", "-loglevel", "error",
+			"-ss", seconds(start), "-t", seconds(dur), "-i", input(src),
+			"-map", "0:v:0", "-map", "0:a:0?",
+			"-vf", "scale=-2:'min(720,ih)':flags=bicubic,setsar=1",
+			"-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-g", "48", "-pix_fmt", "yuv420p",
+			"-c:a", "aac", "-b:a", "128k", "-ac", "2",
+			"-movflags", "+faststart", "-f", "mp4", "-y", input(tmp))
+		return err
+	})
+}

@@ -23,6 +23,7 @@ import (
 	"github.com/ShouryaTyagi042/Velora/server/internal/jobs"
 	"github.com/ShouryaTyagi042/Velora/server/internal/library"
 	"github.com/ShouryaTyagi042/Velora/server/internal/postgres"
+	"github.com/ShouryaTyagi042/Velora/server/internal/shorts"
 	"github.com/ShouryaTyagi042/Velora/server/migrations"
 )
 
@@ -120,7 +121,10 @@ func run() error {
 		absMedia, _ := filepath.Abs(mediaDir)
 		ext = &extractor.Extractor{Store: repo, Tools: tools, MediaDir: absMedia, CacheDir: cacheDir,
 			Workers: envInt("VELORA_WORKERS", 4), Jobs: registry}
-		ext.Stages = append(ext.Stages, extractor.PreviewStage(repo, tools, absMedia, cacheDir, 3))
+		ext.Stages = append(ext.Stages,
+			extractor.PreviewStage(repo, tools, absMedia, cacheDir, 3),
+			extractor.ShortsStage(repo, tools, absMedia, cacheDir,
+				envInt("SHORTS_CLIPS_PER_VIDEO", shorts.DefaultClips), int64(envInt("SHORTS_CLIP_MS", shorts.DefaultClipMs)), 3))
 		loops.Go(func() { ext.Run(jobsCtx) })
 	}
 
@@ -153,6 +157,7 @@ func run() error {
 			Media: repo, Library: lib, Jobs: registry, Files: root, Cache: cache,
 			Progress:   postgres.NewProgressRepo(db),
 			Auth:       &auth.Service{Store: postgres.NewAuthRepo(db)},
+			Shorts:     repo,
 			TrustProxy: os.Getenv("VELORA_TRUSTED_PROXY") == "1",
 		}),
 		ReadHeaderTimeout: 5 * time.Second,   // Slowloris: a silent client can't hold a goroutine forever
