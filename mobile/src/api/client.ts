@@ -1,4 +1,5 @@
 import Constants from 'expo-constants';
+import { Platform } from 'react-native';
 
 import { authHeaders, notifyUnauthorized } from '@/auth/token';
 
@@ -29,7 +30,10 @@ function resolveBaseUrl(): string {
   if (configured) return configured.replace(/\/+$/, '');
   const port = process.env.EXPO_PUBLIC_API_PORT || '8080';
   const host = devHost();
-  if (!host) console.warn('EXPO_PUBLIC_API_URL is not set and the dev server host is unknown; using localhost');
+  // The web server render has no host to find and makes no requests: stay quiet there.
+  const serverRender = Platform.OS === 'web' && typeof window === 'undefined';
+  if (!host && !serverRender)
+    console.warn('EXPO_PUBLIC_API_URL is not set and the dev server host is unknown; using localhost');
   return `http://${host ?? 'localhost'}:${port}`;
 }
 
