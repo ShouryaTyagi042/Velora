@@ -28,3 +28,16 @@ Same Wi-Fi as the Mac, no client isolation, server listening on `:8080`. If the 
 ## Curriculum
 
 Engineering archive → `learning/projects/velora/00-project-setup.md` onwards.
+
+## Production builds and cleartext HTTP
+
+Expo Go allows plain `http://` to the LAN. A production (EAS) build does not: iOS App Transport
+Security and Android's cleartext policy block `http://` media and API requests. Before shipping a
+build, serve the API over HTTPS (M16: Caddy, or Tailscale's HTTPS names) rather than adding ATS
+exceptions.
+
+## Playback formats
+
+The server streams files as they are (ADR 005: no transcoding). iOS plays MP4/MOV/M4V with
+H.264/HEVC + AAC; it can't play MKV or WebM, and the player shows an error view for them.
+Android plays all five.

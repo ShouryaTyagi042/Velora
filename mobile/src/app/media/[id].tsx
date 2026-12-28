@@ -1,4 +1,4 @@
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -46,7 +46,13 @@ function Details({ m }: { m: Media }) {
           ))}
         </View>
       )}
-      <Button title={isVideo ? 'Play' : 'Read'} onPress={() => {}} style={styles.cta} />
+      <Button
+        title={isVideo ? 'Play' : 'Read'}
+        onPress={() =>
+          isVideo ? router.push({ pathname: '/player/[id]', params: { id: m.id, title: m.title } }) : undefined
+        }
+        style={styles.cta}
+      />
     </ScrollView>
   );
 }
