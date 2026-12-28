@@ -1,0 +1,30 @@
+# velora-server
+
+The Velora backend: a Go HTTP server, `net/http` only. Today it answers `GET /health`.
+
+## Run
+
+```sh
+make run      # go run ./cmd/server
+make build    # bin/velora-server
+make test     # go test ./...
+make fmt vet  # gofmt + go vet
+```
+
+## Environment
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `VELORA_ADDR` | `:8080` | listen address. `:8080` binds every interface; `127.0.0.1:8080` is loopback only and invisible to the phone. |
+
+## Reaching it from the phone
+
+1. Phone and Mac on the same Wi-Fi, one without AP/client isolation (or the phone on the Mac's hotspot).
+2. Server bound to all interfaces (the default).
+3. Mac's LAN IP: `ipconfig getifaddr en0`. Check from the phone's browser: `http://<mac-ip>:8080/health`.
+
+macOS asks to allow incoming connections the first time the binary listens — allow it.
+
+## Curriculum
+
+Engineering archive → `learning/projects/velora/00-project-setup.md` onwards.
