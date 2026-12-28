@@ -21,6 +21,7 @@ const icons = {
   wifiOff: { ios: 'wifi.slash', android: 'wifi_off', glyph: '!' },
   back10: { ios: 'gobackward.10', android: 'replay_10', glyph: '↺' },
   fwd10: { ios: 'goforward.10', android: 'forward_10', glyph: '↻' },
+  settings: { ios: 'gearshape', android: 'settings', glyph: '⚙' },
 } satisfies Record<string, { ios: SFSymbol; android: AndroidSymbol; glyph: string }>;
 
 export type IconName = keyof typeof icons;

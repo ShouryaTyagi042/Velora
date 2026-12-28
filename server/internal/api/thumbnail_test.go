@@ -44,3 +44,28 @@ func TestThumbnail(t *testing.T) {
 		t.Errorf("unknown = %d", rec.Code)
 	}
 }
+
+func TestPreview(t *testing.T) {
+	cacheDir := t.TempDir()
+	os.MkdirAll(filepath.Join(cacheDir, "previews"), 0o755)
+	os.WriteFile(filepath.Join(cacheDir, "previews", "a.mp4"), []byte("mp4 bytes"), 0o644)
+	cache, _ := os.OpenRoot(cacheDir)
+	defer cache.Close()
+	lib, _ := os.OpenRoot(t.TempDir())
+	defer lib.Close()
+	h := NewHandler(Deps{Files: lib, Cache: cache, Media: memstore.New(
+		media.Media{ID: "ready", Kind: media.KindVideo, ModTime: time.UnixMilli(7), Video: &media.VideoMeta{PreviewPath: "previews/a.mp4", HasPreview: true}},
+		media.Media{ID: "pending", Kind: media.KindVideo, Video: &media.VideoMeta{}},
+		media.Media{ID: "comic", Kind: media.KindComic},
+	)})
+	for id, want := range map[string]int{"ready": 200, "pending": 404, "comic": 404, "nope": 404} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("GET", "/api/media/"+id+"/preview?v=7", nil))
+		if rec.Code != want {
+			t.Errorf("%s = %d; want %d", id, rec.Code, want)
+		}
+		if want == 200 && (rec.Header().Get("Content-Type") != "video/mp4" || rec.Header().Get("Accept-Ranges") != "bytes") {
+			t.Errorf("headers = %v", rec.Header())
+		}
+	}
+}

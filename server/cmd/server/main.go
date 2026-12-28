@@ -120,6 +120,7 @@ func run() error {
 		absMedia, _ := filepath.Abs(mediaDir)
 		ext = &extractor.Extractor{Store: repo, Tools: tools, MediaDir: absMedia, CacheDir: cacheDir,
 			Workers: envInt("VELORA_WORKERS", 4), Jobs: registry}
+		ext.Stages = append(ext.Stages, extractor.PreviewStage(repo, tools, absMedia, cacheDir, 3))
 		loops.Go(func() { ext.Run(jobsCtx) })
 	}
 

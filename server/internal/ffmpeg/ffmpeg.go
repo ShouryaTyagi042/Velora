@@ -198,3 +198,41 @@ func (t Tools) atomicWrite(dst, ext string, produce func(tmp string) error) erro
 	}
 	return os.Rename(tmp, dst)
 }
+
+// PreviewSegments picks where the long-press montage cuts from: four 3-second moments at
+// 15/35/55/75% of the film. Short clips get one cut from the start instead.
+func PreviewSegments(d time.Duration) []time.Duration {
+	if d < 20*time.Second {
+		return []time.Duration{0}
+	}
+	return []time.Duration{d * 15 / 100, d * 35 / 100, d * 55 / 100, d * 75 / 100}
+}
+
+// Preview writes a muted 360p montage of 3-second cuts to dst, in one ffmpeg run: each cut is
+// its own fast-seeked input, joined with the concat filter and re-encoded, so cuts start on
+// the exact frame (copying would snap to keyframes). Small GOP and +faststart so the phone can
+// start playing from the first bytes.
+func (t Tools) Preview(ctx context.Context, src, dst string, d time.Duration) error {
+	segs := PreviewSegments(d)
+	cut := 3 * time.Second
+	if len(segs) == 1 {
+		cut = min(d, 6*time.Second)
+	}
+	return t.atomicWrite(dst, ".mp4", func(tmp string) error {
+		args := []string{"-nostdin", "-hide_banner", "-loglevel", "error"}
+		var filter strings.Builder
+		for i, at := range segs {
+			args = append(args, "-ss", seconds(at), "-t", seconds(cut), "-i", input(src))
+			fmt.Fprintf(&filter, "[%d:v]scale=-2:360,setsar=1,fps=24[v%d];", i, i)
+		}
+		for i := range segs {
+			fmt.Fprintf(&filter, "[v%d]", i)
+		}
+		fmt.Fprintf(&filter, "concat=n=%d:v=1:a=0[out]", len(segs))
+		args = append(args, "-filter_complex", filter.String(), "-map", "[out]", "-an",
+			"-c:v", "libx264", "-preset", "veryfast", "-crf", "28", "-g", "24", "-pix_fmt", "yuv420p",
+			"-movflags", "+faststart", "-f", "mp4", "-y", input(tmp))
+		_, err := t.run(ctx, t.FFmpeg, args...)
+		return err
+	})
+}

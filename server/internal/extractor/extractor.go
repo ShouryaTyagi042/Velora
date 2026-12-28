@@ -52,6 +52,8 @@ type Extractor struct {
 	AfterItem func(ctx context.Context, p media.PendingVideo, meta media.VideoMeta)
 	// Jobs, if set, shows each round that finds work as an "extract" job with progress.
 	Jobs *jobs.Registry
+	// Stages run after metadata in every round (previews, shorts).
+	Stages []Stage
 
 	wake chan struct{}
 	once sync.Once
@@ -154,40 +156,50 @@ func (e *Extractor) Round(ctx context.Context) (int, error) {
 		}
 	}
 	finish(nil)
+	e.runStages(ctx)
 	if total > 0 {
 		slog.Info("extraction round done", "items", total, "workers", e.Workers, "duration_ms", time.Since(start).Milliseconds())
 	}
 	return total, nil
 }
 
-// runBatch fans a batch out to e.Workers goroutines and waits for all of them.
+// runBatch extracts a batch with e.Workers goroutines.
 func (e *Extractor) runBatch(ctx context.Context, batch []media.PendingVideo, job *jobs.Job) int {
-	jobs := make(chan media.PendingVideo)
+	return e.fanOut(ctx, batch, func(p media.PendingVideo) bool {
+		ok := e.one(ctx, p)
+		if ok && job != nil {
+			job.Add(1)
+		}
+		return ok
+	})
+}
+
+// fanOut runs fn over items with e.Workers goroutines and waits for all of them. It returns
+// how many fn reported as handled.
+func (e *Extractor) fanOut(ctx context.Context, items []media.PendingVideo, fn func(media.PendingVideo) bool) int {
+	work := make(chan media.PendingVideo)
 	var (
 		wg        sync.WaitGroup
 		processed atomic.Int64
 	)
-	for range min(e.Workers, len(batch)) {
+	for range min(e.Workers, len(items)) {
 		wg.Go(func() {
-			for p := range jobs {
-				if e.one(ctx, p) {
+			for p := range work {
+				if fn(p) {
 					processed.Add(1)
-					if job != nil {
-						job.Add(1)
-					}
 				}
 			}
 		})
 	}
 feed:
-	for _, p := range batch {
+	for _, p := range items {
 		select {
-		case jobs <- p: // blocks while every worker is busy: that's the backpressure
+		case work <- p: // blocks while every worker is busy: that's the backpressure
 		case <-ctx.Done():
 			break feed
 		}
 	}
-	close(jobs)
+	close(work)
 	wg.Wait()
 	return int(processed.Load())
 }

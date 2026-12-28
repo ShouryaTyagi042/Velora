@@ -208,3 +208,50 @@ func TestAuthRepo(t *testing.T) {
 		t.Fatal("progress for a nonexistent user accepted")
 	}
 }
+
+func TestPreviewLifecycle(t *testing.T) {
+	db := fresh(t)
+	ctx := context.Background()
+	r := NewMediaRepo(db)
+	mod := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	r.Sync(ctx, []media.Media{{Fingerprint: "f", Kind: media.KindVideo, Title: "V", RelPath: "movies/v.mp4", SizeBytes: 1, ModTime: mod}}, mod)
+	if p, _ := r.PendingPreviews(ctx, 10, 3); len(p) != 0 {
+		t.Fatalf("preview pending before metadata: %v", p)
+	}
+	id := mustList(t, r)[0].ID
+	r.SetVideoMetadata(ctx, id, media.VideoMeta{DurationMs: 60_000, ThumbPath: "thumbs/f.jpg"}, mod)
+	p, _ := r.PendingPreviews(ctx, 10, 3)
+	if len(p) != 1 || p[0].DurationMs != 60_000 {
+		t.Fatalf("pending = %+v", p)
+	}
+	for range 3 {
+		r.RecordPreviewFailure(ctx, id, "boom", mod)
+	}
+	if p, _ := r.PendingPreviews(ctx, 10, 3); len(p) != 0 {
+		t.Fatalf("retried past max: %v", p)
+	}
+	r.SetPreview(ctx, id, "previews/f.mp4", mod)
+	got, _ := r.Get(ctx, id)
+	if got.Video == nil || !got.Video.HasPreview || got.Video.PreviewPath != "previews/f.mp4" {
+		t.Fatalf("video = %+v", got.Video)
+	}
+	// The file changes: the old preview is hidden until regenerated, and it is pending again.
+	mod2 := mod.Add(time.Hour)
+	r.Sync(ctx, []media.Media{{Fingerprint: "f", Kind: media.KindVideo, Title: "V", RelPath: "movies/v.mp4", SizeBytes: 1, ModTime: mod2}}, mod2)
+	r.SetVideoMetadata(ctx, id, media.VideoMeta{DurationMs: 60_000}, mod2)
+	if got, _ := r.Get(ctx, id); got.Video.HasPreview {
+		t.Fatal("stale preview still advertised")
+	}
+	if p, _ := r.PendingPreviews(ctx, 10, 3); len(p) != 1 {
+		t.Fatalf("changed file not pending: %v", p)
+	}
+}
+
+func mustList(t *testing.T, r *MediaRepo) []media.Media {
+	t.Helper()
+	items, err := r.List(context.Background(), media.ListFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return items
+}

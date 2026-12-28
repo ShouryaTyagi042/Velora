@@ -50,7 +50,8 @@ const actorsJSON = `coalesce((
 func selectMedia(extra string) string {
 	return `select m.id, m.fingerprint, m.kind, m.title, m.rel_path, m.mime_type, m.size_bytes,
 	m.mod_time, m.added_at, cm.page_count, ` + actorsJSON + `,
-	vm.extracted_at is not null, vm.duration_ms, vm.width, vm.height, vm.codec, vm.fps, vm.thumbnail_path` + extra + `
+	vm.extracted_at is not null, vm.duration_ms, vm.width, vm.height, vm.codec, vm.fps, vm.thumbnail_path,
+	case when vm.preview_source_mod_time = m.mod_time then vm.preview_path end` + extra + `
 	from media m
 	left join comic_metadata cm on cm.media_id = m.id
 	left join video_metadata vm on vm.media_id = m.id`
@@ -71,10 +72,11 @@ func scanMedia(row scanner, extra ...any) (media.Media, error) {
 		codec      sql.NullString
 		fps        sql.NullFloat64
 		thumb      sql.NullString
+		preview    sql.NullString
 	)
 	dest := append([]any{&id, &m.Fingerprint, &m.Kind, &m.Title, &m.RelPath, &m.MimeType, &m.SizeBytes,
 		&m.ModTime, &m.AddedAt, &pageCount, &actors,
-		&extracted, &durationMs, &width, &height, &codec, &fps, &thumb}, extra...)
+		&extracted, &durationMs, &width, &height, &codec, &fps, &thumb, &preview}, extra...)
 	if err := row.Scan(dest...); err != nil {
 		return m, err
 	}
@@ -91,7 +93,8 @@ func scanMedia(row scanner, extra ...any) (media.Media, error) {
 	}
 	if extracted.Bool {
 		m.Video = &media.VideoMeta{DurationMs: durationMs.Int64, Width: int(width.Int64), Height: int(height.Int64),
-			Codec: codec.String, FPS: fps.Float64, HasThumbnail: thumb.String != "", ThumbPath: thumb.String}
+			Codec: codec.String, FPS: fps.Float64, HasThumbnail: thumb.String != "", ThumbPath: thumb.String,
+			HasPreview: preview.String != "", PreviewPath: preview.String}
 	}
 	return m, nil
 }

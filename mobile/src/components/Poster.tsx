@@ -4,6 +4,7 @@ import { StyleSheet, View, type ViewStyle } from 'react-native';
 
 import { authedSource } from '@/api/client';
 import { thumbnailUrl, type Media } from '@/api/media';
+import { PreviewOverlay } from '@/preview/PreviewProvider';
 import { motion, radius, space, useColors, useReduceMotion } from '@/theme/theme';
 
 import { Icon } from './Icon';
@@ -40,6 +41,7 @@ export function Poster({ media, style, large }: { media: Media; style?: ViewStyl
           )}
         </View>
       )}
+      <PreviewOverlay mediaId={media.id} />
       <ProgressBar media={media} />
     </View>
   );

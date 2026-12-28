@@ -16,6 +16,7 @@ import { haptic } from '@/haptics';
 import { useAsync } from '@/hooks/useAsync';
 import { usePagedList } from '@/hooks/usePagedList';
 import { useScan } from '@/hooks/useScan';
+import { PreviewProvider, usePreview } from '@/preview/PreviewProvider';
 import { hitTarget, radius, space, useColors } from '@/theme/theme';
 
 import { EmptyView } from './EmptyView';
@@ -74,7 +75,16 @@ function ActorBar({ actor }: { actor?: string }) {
 }
 
 /** The Videos and Comics tabs: a 2-column grid of one kind, optionally filtered by ?actor=. */
-export function LibraryScreen({ kind, title }: { kind: MediaKind; title: string }) {
+export function LibraryScreen(props: { kind: MediaKind; title: string }) {
+  return (
+    <PreviewProvider>
+      <Library {...props} />
+    </PreviewProvider>
+  );
+}
+
+function Library({ kind, title }: { kind: MediaKind; title: string }) {
+  const preview = usePreview();
   const { actor } = useLocalSearchParams<{ actor?: string }>();
   const { width } = useWindowDimensions();
   const cardWidth = (width - space.lg * 2 - space.md * (COLUMNS - 1)) / COLUMNS;
@@ -98,6 +108,7 @@ export function LibraryScreen({ kind, title }: { kind: MediaKind; title: string 
       <FlatList
         data={items}
         onEndReached={loadMore}
+        onScrollBeginDrag={preview?.stop}
         onEndReachedThreshold={0.6}
         ListFooterComponent={loadingMore ? <ActivityIndicator style={styles.footer} /> : undefined}
         keyExtractor={(m) => m.id}

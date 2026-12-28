@@ -1,21 +1,23 @@
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback } from 'react';
 import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View, type ListRenderItem } from 'react-native';
 
 import { getContinue, listMedia, type Media } from '@/api/media';
-import { useAuth } from '@/auth/AuthProvider';
+import { PreviewProvider, usePreview } from '@/preview/PreviewProvider';
 import { EmptyView } from '@/components/EmptyView';
+import { Icon } from '@/components/Icon';
 import { ErrorView } from '@/components/ErrorView';
 import { Skeleton } from '@/components/Skeleton';
 import { MediaCard } from '@/components/MediaCard';
 import { Screen } from '@/components/Screen';
 import { Text } from '@/components/Text';
 import { useAsync } from '@/hooks/useAsync';
-import { space } from '@/theme/theme';
+import { space, useColors } from '@/theme/theme';
 
 const RECENT = 10;
 
 function Row({ title, items }: { title: string; items: Media[] }) {
+  const preview = usePreview();
   const renderItem: ListRenderItem<Media> = useCallback(
     ({ item }) => <MediaCard media={item} width={item.kind === 'video' ? 220 : 120} />,
     [],
@@ -27,6 +29,7 @@ function Row({ title, items }: { title: string; items: Media[] }) {
       </Text>
       <FlatList
         horizontal
+        onScrollBeginDrag={preview?.stop}
         data={items}
         keyExtractor={(m) => m.id}
         renderItem={renderItem}
@@ -38,7 +41,15 @@ function Row({ title, items }: { title: string; items: Media[] }) {
 }
 
 export default function Home() {
-  const { signOut } = useAuth();
+  return (
+    <PreviewProvider>
+      <HomeScreen />
+    </PreviewProvider>
+  );
+}
+
+function HomeScreen() {
+  const c = useColors();
   // Recently added (sorted and limited by the server, on an index), plus Continue.
   const { state, refetch } = useAsync(async (signal) => {
     const [{ items: recent }, cont] = await Promise.all([
@@ -88,10 +99,12 @@ export default function Home() {
     <Screen
       title="Velora"
       trailing={
-        <Pressable accessibilityRole="button" accessibilityLabel="Sign out" onPress={() => void signOut()} hitSlop={12}>
-          <Text variant="caption" muted>
-            Sign out
-          </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Settings"
+          onPress={() => router.push('/settings')}
+          hitSlop={12}>
+          <Icon name="settings" color={c.textMuted} />
         </Pressable>
       }>
       {body}

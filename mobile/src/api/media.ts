@@ -29,6 +29,7 @@ export type VideoMeta = {
   codec: string;
   fps: number;
   hasThumbnail: boolean;
+  hasPreview: boolean;
 };
 
 export type MediaList = { items: Media[]; nextCursor?: string };

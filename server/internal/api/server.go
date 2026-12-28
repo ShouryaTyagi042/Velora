@@ -59,6 +59,7 @@ func NewHandler(d Deps) http.Handler {
 		mux.Handle("GET /api/media/{id}/pages/{n}", HandlerE(ch.page))
 		th := &thumbHandlers{repo: d.Media, cache: d.Cache, comics: ch}
 		mux.Handle("GET /api/media/{id}/thumbnail", HandlerE(th.thumbnail))
+		mux.Handle("GET /api/media/{id}/preview", HandlerE(th.preview))
 	}
 	if d.Library != nil {
 		mux.Handle("POST /api/scan", HandlerE(scanHandler(d.Library, d.Jobs)))

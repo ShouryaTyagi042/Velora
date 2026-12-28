@@ -53,6 +53,8 @@ type VideoMeta struct {
 	FPS          float64 `json:"fps"`
 	HasThumbnail bool    `json:"hasThumbnail"`
 	ThumbPath    string  `json:"-"` // relative to the cache dir
+	HasPreview   bool    `json:"hasPreview"`
+	PreviewPath  string  `json:"-"` // relative to the cache dir
 }
 
 // PendingVideo is a video whose metadata is missing or older than its file.
@@ -61,6 +63,7 @@ type PendingVideo struct {
 	Fingerprint string
 	RelPath     string
 	ModTime     time.Time
+	DurationMs  int64 // known for derived-artifact stages (previews, shorts), 0 for extraction
 }
 
 // Media is one item in the library. It is flat on purpose (ADR 002): kind-specific

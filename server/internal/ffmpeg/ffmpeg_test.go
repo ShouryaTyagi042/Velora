@@ -71,3 +71,34 @@ func TestParseRate(t *testing.T) {
 		}
 	}
 }
+
+func TestPreview(t *testing.T) {
+	tools, src := fixture(t)
+	ctx := context.Background()
+	long := filepath.Join(t.TempDir(), "long.mp4")
+	cmd := exec.Command(tools.FFmpeg, "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=640x480:rate=25",
+		"-t", "30", "-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "ultrafast", "-y", long)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	for name, c := range map[string]struct {
+		src  string
+		dur  time.Duration
+		want time.Duration
+	}{
+		"montage": {long, 30 * time.Second, 12 * time.Second},
+		"short":   {src, 4 * time.Second, 4 * time.Second},
+	} {
+		dst := filepath.Join(t.TempDir(), "p.mp4")
+		if err := tools.Preview(ctx, c.src, dst, c.dur); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		p, err := tools.Probe(ctx, dst)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Height != 360 || p.Duration < c.want-300*time.Millisecond || p.Duration > c.want+300*time.Millisecond {
+			t.Errorf("%s: preview = %+v; want 360p, %v", name, p, c.want)
+		}
+	}
+}
