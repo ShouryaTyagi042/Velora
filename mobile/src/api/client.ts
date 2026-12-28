@@ -1,11 +1,28 @@
+import Constants from 'expo-constants';
+
 import { authHeaders, notifyUnauthorized } from '@/auth/token';
 
 // The one place the app talks HTTP. Every request goes through here so the base URL,
 // error envelope parsing and (from M11) the auth header live in one file.
 
-const configured = process.env.EXPO_PUBLIC_API_URL;
-if (!configured) throw new Error('EXPO_PUBLIC_API_URL is not set');
-export const baseUrl = configured.replace(/\/+$/, '');
+/**
+ * Where the API lives. In development the API runs on the same machine as Metro, so the
+ * host the phone loaded the bundle from (expoConfig.hostUri, e.g. "192.168.1.25:8081") is
+ * the server's host too: only the port differs. That follows the Mac across networks with
+ * no .env edit. EXPO_PUBLIC_API_URL overrides it, and is required in release builds.
+ */
+function resolveBaseUrl(): string {
+  const configured = process.env.EXPO_PUBLIC_API_URL;
+  if (configured) return configured.replace(/\/+$/, '');
+  const host = Constants.expoConfig?.hostUri?.split(':')[0];
+  if (__DEV__ && host) {
+    const port = process.env.EXPO_PUBLIC_API_PORT || '8080';
+    return `http://${host}:${port}`;
+  }
+  throw new Error('EXPO_PUBLIC_API_URL is not set and the dev server host is unknown');
+}
+
+export const baseUrl = resolveBaseUrl();
 
 /** An error from the server's envelope, or a network/parse failure (status 0). */
 export class ApiError extends Error {
