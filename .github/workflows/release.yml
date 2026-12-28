@@ -1,0 +1,38 @@
+name: release
+
+# Tag a commit (git tag v0.1.0 && git push --tags) to build Linux binaries for both
+# architectures and attach them, with checksums, to a GitHub release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - name: build
+        working-directory: server
+        run: |
+          mkdir -p ../dist
+          for arch in amd64 arm64; do
+            out="../dist/velora-${GITHUB_REF_NAME}-linux-${arch}"
+            mkdir -p "$out"
+            CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags "-s -w" -o "$out/velora-server" ./cmd/server
+            CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags "-s -w" -o "$out/velora-admin" ./cmd/velora-admin
+            cp ../deploy/backup.sh ../deploy/restore.sh "$out/"
+            tar -C ../dist -czf "$out.tar.gz" "$(basename "$out")"
+          done
+          cd ../dist && sha256sum *.tar.gz > SHA256SUMS
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.tar.gz
+            dist/SHA256SUMS

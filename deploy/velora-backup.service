@@ -1,0 +1,14 @@
+# /etc/systemd/system/velora-backup.service — run by velora-backup.timer
+[Unit]
+Description=Velora database backup (pg_dump, rotate, copy off the box)
+After=postgresql.service
+Requires=postgresql.service
+
+[Service]
+Type=oneshot
+User=velora
+Group=velora
+EnvironmentFile=/etc/velora/env
+ExecStart=/opt/velora/bin/backup.sh
+Nice=10
+IOSchedulingClass=idle

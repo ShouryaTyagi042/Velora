@@ -1,0 +1,29 @@
+# /etc/caddy/Caddyfile — HTTPS for Velora. Caddy gets and renews the certificate (ACME) as long
+# as velora.example.com resolves to this box and ports 80/443 reach it.
+velora.example.com {
+	# Metrics stay on the box (Prometheus scrapes 127.0.0.1:8080/metrics directly).
+	respond /metrics 404
+
+	# Compress JSON only: video and images are already compressed, and gzip would break ranges.
+	encode {
+		gzip
+		match {
+			header Content-Type application/json*
+		}
+	}
+
+	reverse_proxy 127.0.0.1:8080 {
+		# Stream bytes as they come; never buffer a 2 GB response.
+		flush_interval -1
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	log {
+		output file /var/log/caddy/velora.log
+		format json
+	}
+}

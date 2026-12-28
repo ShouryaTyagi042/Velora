@@ -1,0 +1,40 @@
+# /etc/systemd/system/velora.service
+[Unit]
+Description=Velora media server
+Documentation=https://github.com/ShouryaTyagi042/Velora/blob/main/deploy/setup.md
+After=network-online.target postgresql.service
+Wants=network-online.target postgresql.service
+
+[Service]
+Type=simple
+User=velora
+Group=velora
+EnvironmentFile=/etc/velora/env
+ExecStart=/opt/velora/current/velora-server
+# SIGTERM → stop accepting, drain requests (10 s), cancel jobs (killing ffmpeg), close the DB.
+KillSignal=SIGTERM
+TimeoutStopSec=30
+Restart=on-failure
+RestartSec=2
+# Give up after 5 crashes in a minute instead of flapping forever; the external pinger notices.
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+# Least privilege: the service can read the library, write only its cache, and nothing else.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadOnlyPaths=/srv/velora/media
+ReadWritePaths=/var/cache/velora
+CacheDirectory=velora
+
+[Install]
+WantedBy=multi-user.target

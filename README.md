@@ -7,6 +7,7 @@ learning vehicle for Go, React Native, HTTP, filesystems, PostgreSQL and concurr
 |---|---|
 | [`server/`](server/README.md) | Go backend (standard library first) |
 | [`mobile/`](mobile/README.md) | React Native app (Expo, expo-router) |
+| [`deploy/`](deploy/setup.md) | systemd units, Caddy, backups, deploy/rollback scripts, box runbook |
 
 The curriculum, decisions (ADRs) and learning log live in the engineering archive under
 `learning/projects/velora/` — start with its `README.md`.

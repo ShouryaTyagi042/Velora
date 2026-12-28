@@ -1,0 +1,11 @@
+# /etc/systemd/system/velora-backup.timer
+[Unit]
+Description=Nightly Velora database backup
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+RandomizedDelaySec=15m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

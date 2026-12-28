@@ -29,7 +29,13 @@ Same Wi-Fi as the Mac, no client isolation, server listening on `:8080`. If the 
 
 Engineering archive → `learning/projects/velora/00-project-setup.md` onwards.
 
-## Production builds and cleartext HTTP
+## Production builds
+
+`eas.json` sets `EXPO_PUBLIC_API_URL` per build profile; replace `velora.example.com` with your
+HTTPS address (Caddy or Tailscale, see `deploy/setup.md`), then
+`npx eas-cli@latest build --profile preview` (internal) or `--profile production`.
+
+## Cleartext HTTP
 
 Expo Go allows plain `http://` to the LAN. A production (EAS) build does not: iOS App Transport
 Security and Android's cleartext policy block `http://` media and API requests. Before shipping a
