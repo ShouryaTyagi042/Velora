@@ -32,6 +32,12 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 		level = slog.LevelError
 	}
 	slog.Log(r.Context(), level, "request failed", "err", err, "status", e.Status, "request_id", RequestIDFrom(r.Context()))
+	if e.Status == http.StatusServiceUnavailable && w.Header().Get("Retry-After") == "" {
+		w.Header().Set("Retry-After", "5")
+	}
+	if e.Status >= 400 {
+		w.Header().Set("Cache-Control", "no-store")
+	}
 	respondJSON(w, e.Status, envelope{Error: envelopeBody{Code: e.Code, Message: e.Message}})
 }
 

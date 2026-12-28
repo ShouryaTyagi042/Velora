@@ -18,7 +18,7 @@ export function Poster({ media, style, large }: { media: Media; style?: ViewStyl
   const uri = thumbnailUrl(media);
   const [failed, setFailed] = useState<string>();
   const aspect = media.kind === 'video' ? 16 / 9 : 2 / 3;
-  const pending = media.kind === 'video' && !media.video?.hasThumbnail;
+  const pending = media.kind === 'video' && !media.video?.hasThumbnail && !media.unreadable;
   return (
     <View style={[styles.frame, { aspectRatio: aspect, backgroundColor: c.surfaceAlt }, style]}>
       {uri && failed !== uri ? (
@@ -37,6 +37,11 @@ export function Poster({ media, style, large }: { media: Media; style?: ViewStyl
           {pending && (
             <Text variant="caption" muted>
               Preparing preview…
+            </Text>
+          )}
+          {media.unreadable && (
+            <Text variant="caption" muted>
+              Can’t read this file
             </Text>
           )}
         </View>

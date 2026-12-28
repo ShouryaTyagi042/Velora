@@ -16,6 +16,8 @@ export type Media = {
   actors?: ActorTag[];
   comic?: { pageCount: number };
   video?: VideoMeta;
+  /** ffprobe couldn't read this file (corrupt or an unsupported container). */
+  unreadable?: boolean;
   /** The signed-in user's progress, when started. */
   progress?: Progress;
   /** Changes when the source file changes; goes in ?v= so image URLs cache forever. */

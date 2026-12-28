@@ -29,6 +29,8 @@ make fmt vet  # gofmt + go vet
 | `SHORTS_CLIPS_PER_VIDEO` / `SHORTS_CLIP_MS` | `3` / `30000` | shorts per film and their length (ADR 015) |
 | `VELORA_LOG_FORMAT` / `VELORA_LOG_LEVEL` | `json` / `info` | `text` for a terminal; `debug` shows client aborts and 4xx causes |
 | `VELORA_PPROF` | off | `1`: pprof on `127.0.0.1:6060` only |
+| `VELORA_MIN_FREE_MB` | `2048` | pause thumbnail/preview/shorts generation below this much free cache disk |
+| `VELORA_FFMPEG_NICE` | `10` | ffmpeg runs under `nice` so playback stays responsive during imports |
 | `VELORA_TEST_DSN` | unset | integration-test database (wiped each run); unset → Postgres tests skip |
 
 Copy `.env.example` to `.env`; the Makefile loads it.
@@ -102,6 +104,33 @@ What this telemetry **can't** tell you:
 5. **Silent wrongness.** A thumbnail of the wrong frame, a comic page out of order or a clip
    with no audio all return 200.
 
+## Hardening (M17)
+
+Failure drills, before and after: `deploy/drills.md`. Rate limits per user (or per IP without a
+session) in three tiers — media 1200/min, API 300/min, anonymous 60/min, plus login 10/min —
+answer `429` with `Retry-After`. Every response carries `nosniff`, `no-referrer`,
+`X-Frame-Options: DENY` and `CSP default-src 'none'`. A scan that finds neither `movies/` nor
+`comics/` (an unmounted drive) changes nothing. Cleanup runs at startup and hourly.
+
+### Input bounds
+
+| Input | Bound | Enforced by |
+|---|---|---|
+| request headers | 64 KB | `MaxHeaderBytes` → 431 |
+| JSON body | 64 KB, one object, no unknown fields | `decode` → 400/413/415 |
+| `kind` / `sort` | `video\|comic` / `title\|recent` | handler → 400 |
+| `actor`, `q` | 1–200 bytes | handler → 400 |
+| actor name (add) | 1–100 characters after trimming | handler → 400 |
+| `limit` | 1–200 (shorts 1–50) | handler → 400 |
+| `after` / `cursor` | opaque, ≤ 1 KB | handler → 400 |
+| shorts `seed` | ≤ 64 characters | handler → 400 |
+| page `n` | integer, 1…pageCount | handler → 400/404 |
+| progress `durationMs` | 1 ms – 7 days; `positionMs` ≤ duration (+5 s slack, clamped) | handler → 400; DB check |
+| progress `pageCount` | 1–100 000; `page` within it | handler → 400; DB check |
+| `clientTs` | required; > 5 min ahead is clamped to now | handler |
+| password | 8 characters – 72 bytes | `auth` (bcrypt's limit) |
+| media title / rel_path | 1–1000 chars / relative, no `..` | DB check (migration 0011) |
+
 ## Database
 
 `createdb velora && createdb velora_test`. Migrations live in `migrations/` (plain SQL, embedded in
@@ -140,12 +169,12 @@ Every response carries `X-Request-ID`. Everything except `GET /health` and `POST
 needs `Authorization: Bearer <token>` — media URLs (stream, pages, thumbnails) included. Errors share one envelope:
 
 ```json
-{"error":{"code":"validation|not_found|conflict|internal|not_implemented","message":"…"}}
+{"error":{"code":"validation|unauthorized|not_found|conflict|rate_limited|unavailable|internal","message":"…"}}
 ```
 
 | Method + path | Returns |
 |---|---|
-| `GET /health` | `{"status":"ok"}` (no auth) |
+| `GET /health` | readiness (no auth): `200 {"status":"ok","checks":{…}}`, or `503 "degraded"` naming the failing check (database, library mounted, disk) |
 | `POST /api/auth/login` `{"username","password"}` | `{"token","expiresAt","user"}`; `401` wrong credentials; `429` after 5 quick tries |
 | `POST /api/auth/logout` | `204`; the token stops working |
 | `GET /api/auth/me` | `{"id","username"}` |

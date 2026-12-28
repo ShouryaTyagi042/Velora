@@ -36,5 +36,17 @@ ReadOnlyPaths=/srv/velora/media
 ReadWritePaths=/var/cache/velora
 CacheDirectory=velora
 
+# Resource limits (M17). The Go heap is told about the cap (GOMEMLIMIT, ~75% of MemoryMax) so
+# the GC works harder near it instead of the kernel OOM-killing the process.
+MemoryMax=1G
+Environment=GOMEMLIMIT=768MiB
+LimitNOFILE=65536
+# ffmpeg is the CPU hog; it already runs under nice 10 (VELORA_FFMPEG_NICE). Cap the whole unit
+# so a big import can't starve the box (300% = three cores).
+CPUQuota=300%
+# On stop: SIGTERM the server only (it cancels its own ffmpeg children); anything still alive
+# after TimeoutStopSec gets SIGKILL, children included.
+KillMode=mixed
+
 [Install]
 WantedBy=multi-user.target

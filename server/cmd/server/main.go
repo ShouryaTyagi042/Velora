@@ -19,6 +19,7 @@ import (
 
 	"github.com/ShouryaTyagi042/Velora/server/internal/api"
 	"github.com/ShouryaTyagi042/Velora/server/internal/auth"
+	"github.com/ShouryaTyagi042/Velora/server/internal/cleanup"
 	"github.com/ShouryaTyagi042/Velora/server/internal/extractor"
 	"github.com/ShouryaTyagi042/Velora/server/internal/ffmpeg"
 	"github.com/ShouryaTyagi042/Velora/server/internal/jobs"
@@ -118,13 +119,16 @@ func run() error {
 	registry := jobs.New(jobsCtx)
 
 	var ext *extractor.Extractor
+	minFree := uint64(envInt("VELORA_MIN_FREE_MB", 2048)) << 20
 	tools, err := ffmpeg.Find()
+	tools.Nice = envInt("VELORA_FFMPEG_NICE", 10) // ffmpeg yields the CPU to request handling
 	if err != nil {
 		slog.Warn("metadata extraction disabled; thumbnails stay pending", "err", err)
 	} else {
 		absMedia, _ := filepath.Abs(mediaDir)
 		ext = &extractor.Extractor{Store: repo, Tools: tools, MediaDir: absMedia, CacheDir: cacheDir,
-			Workers: envInt("VELORA_WORKERS", 4), Jobs: registry}
+			Workers: envInt("VELORA_WORKERS", 4), Jobs: registry,
+			MinFreeBytes: minFree, FreeBytes: func() (uint64, error) { return metrics.DiskFree(cacheDir) }}
 		ext.Stages = append(ext.Stages,
 			extractor.PreviewStage(repo, tools, absMedia, cacheDir, 3),
 			extractor.ShortsStage(repo, tools, absMedia, cacheDir,
@@ -137,8 +141,33 @@ func run() error {
 		lib.OnScanned = ext.Wake
 	}
 	if _, err := lib.Scan(ctx); err != nil {
-		return fmt.Errorf("startup scan: %w", err)
+		if !errors.Is(err, library.ErrNotMounted) {
+			return fmt.Errorf("startup scan: %w", err)
+		}
+		// Serve what the database already knows; /health reports the library as unmounted.
+		slog.Error("startup scan skipped", "err", err)
 	}
+
+	// Cleanup: at startup nothing is generating yet, so every leftover temp file is from a crash.
+	authRepo := postgres.NewAuthRepo(db)
+	cleanStore := cleanupStore{repo, authRepo}
+	if _, err := cleanup.Run(ctx, cacheDir, cleanStore, time.Now(), time.Hour, 0, 30*24*time.Hour); err != nil {
+		slog.Warn("startup cleanup", "err", err)
+	}
+	loops.Go(func() {
+		t := time.NewTicker(time.Hour)
+		defer t.Stop()
+		for {
+			select {
+			case <-jobsCtx.Done():
+				return
+			case <-t.C:
+				registry.StartOnce("cleanup", func(ctx context.Context, j *jobs.Job) (any, error) {
+					return cleanup.Run(ctx, cacheDir, cleanStore, time.Now(), time.Hour, time.Hour, 30*24*time.Hour)
+				})
+			}
+		}
+	})
 	// Optional periodic rescan (e.g. VELORA_RESCAN_INTERVAL=1h) for libraries changed by other tools.
 	if every, err := time.ParseDuration(os.Getenv("VELORA_RESCAN_INTERVAL")); err == nil && every > 0 {
 		loops.Go(func() {
@@ -157,6 +186,29 @@ func run() error {
 
 	reg := metrics.New()
 	registerMetrics(reg, db, registry, ext, mediaDir, cacheDir)
+	trustProxy := os.Getenv("VELORA_TRUSTED_PROXY") == "1"
+	limits := api.NewRateLimits(trustProxy, api.TierMedia, api.TierAPI, api.TierAnon)
+	reg.Samples("velora_rate_limited_total", "Requests refused with 429, by tier.", "counter", func() []metrics.Sample {
+		var out []metrics.Sample
+		for tier, n := range limits.Rejected {
+			out = append(out, metrics.Sample{Labels: map[string]string{"tier": tier}, Value: float64(n.Load())})
+		}
+		return out
+	})
+	health := []api.Check{
+		{Name: "database", Run: func(ctx context.Context) error { return db.PingContext(ctx) }},
+		{Name: "library", Run: func(context.Context) error { return libraryMounted(mediaDir) }},
+		{Name: "disk", Run: func(context.Context) error {
+			free, err := metrics.DiskFree(cacheDir)
+			if err != nil {
+				return err
+			}
+			if free < minFree {
+				return fmt.Errorf("%d MB free in the cache dir, below %d MB: generation paused", free>>20, minFree>>20)
+			}
+			return nil
+		}},
+	}
 	if os.Getenv("VELORA_PPROF") == "1" {
 		loops.Go(func() { servePprof(jobsCtx) })
 	}
@@ -166,12 +218,16 @@ func run() error {
 		Handler: api.NewHandler(api.Deps{
 			Media: repo, Library: lib, Jobs: registry, Files: root, Cache: cache,
 			Progress:   postgres.NewProgressRepo(db),
-			Auth:       &auth.Service{Store: postgres.NewAuthRepo(db)},
+			Auth:       &auth.Service{Store: authRepo},
 			Shorts:     repo,
 			Metrics:    reg,
-			TrustProxy: os.Getenv("VELORA_TRUSTED_PROXY") == "1",
+			TrustProxy: trustProxy,
+			Health:     health,
+			Limits:     limits,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,   // Slowloris: a silent client can't hold a goroutine forever
+		ReadTimeout:       30 * time.Second,  // request bodies are tiny JSON; nothing legitimate takes longer
+		MaxHeaderBytes:    64 << 10,          // 64 KB of headers is generous; the default is 1 MB
 		IdleTimeout:       120 * time.Second, // keep-alive connections don't live forever
 		// No WriteTimeout: a film streams for hours.
 	}
@@ -206,6 +262,22 @@ func run() error {
 	return nil
 }
 
+// libraryMounted is the readiness view of the unmounted-drive guard.
+func libraryMounted(dir string) error {
+	for _, sub := range []string{"movies", "comics"} {
+		if fi, err := os.Stat(filepath.Join(dir, sub)); err == nil && fi.IsDir() {
+			return nil
+		}
+	}
+	return errors.New("no movies/ or comics/ under the media dir: is the drive mounted?")
+}
+
+// cleanupStore joins the two repositories cleanup needs.
+type cleanupStore struct {
+	*postgres.MediaRepo
+	*postgres.AuthRepo
+}
+
 func registerMetrics(reg *metrics.Registry, db *sql.DB, jobs *jobs.Registry, ext *extractor.Extractor, mediaDir, cacheDir string) {
 	reg.Samples("velora_db_connections", "Database pool connections by state.", "gauge", func() []metrics.Sample {
 		st := db.Stats()
@@ -219,6 +291,12 @@ func registerMetrics(reg *metrics.Registry, db *sql.DB, jobs *jobs.Registry, ext
 	reg.Counter("velora_db_wait_seconds_total", "Time spent waiting for a connection.", func() float64 { return db.Stats().WaitDuration.Seconds() })
 	reg.Gauge("velora_jobs_running", "Background jobs running.", func() float64 { return float64(jobs.Running()) })
 	if ext != nil {
+		reg.Gauge("velora_generation_paused", "1 while generation is paused for low disk.", func() float64 {
+			if ext.Paused.Load() {
+				return 1
+			}
+			return 0
+		})
 		reg.Counter("velora_extract_done_total", "Videos extracted.", func() float64 { return float64(ext.Done.Load()) })
 		reg.Counter("velora_extract_failed_total", "Extraction failures.", func() float64 { return float64(ext.Failed.Load()) })
 	}

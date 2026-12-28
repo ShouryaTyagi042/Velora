@@ -16,6 +16,8 @@ const (
 	// clock can't freeze a row (every honest update would look older).
 	maxClockSkew  = 5 * time.Minute
 	continueLimit = 20
+	maxDurationMs = 7 * 24 * 3600 * 1000
+	maxPageCount  = 100_000
 )
 
 type progressHandlers struct {
@@ -61,8 +63,8 @@ func (h *progressHandlers) put(w http.ResponseWriter, r *http.Request) error {
 			return validation("a video takes positionMs and durationMs")
 		}
 		pos, dur := *req.PositionMs, *req.DurationMs
-		if dur <= 0 || pos < 0 || pos > dur+positionSlackMs {
-			return validation("need 0 <= positionMs <= durationMs, durationMs > 0")
+		if dur <= 0 || dur > maxDurationMs || pos < 0 || pos > dur+positionSlackMs {
+			return validation("need 0 <= positionMs <= durationMs, 0 < durationMs <= 7 days")
 		}
 		p, err = h.progress.PutVideo(r.Context(), user, m.ID, min(pos, dur), dur, at)
 	case media.KindComic:
@@ -70,8 +72,8 @@ func (h *progressHandlers) put(w http.ResponseWriter, r *http.Request) error {
 			return validation("a comic takes page and pageCount")
 		}
 		page, count := *req.Page, *req.PageCount
-		if count < 1 || page < 1 || page > count {
-			return validation("need 1 <= page <= pageCount")
+		if count < 1 || count > maxPageCount || page < 1 || page > count {
+			return validation("need 1 <= page <= pageCount <= %d", maxPageCount)
 		}
 		p, err = h.progress.PutComic(r.Context(), user, m.ID, page, count, at)
 	}

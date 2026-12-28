@@ -54,6 +54,11 @@ type Extractor struct {
 	Jobs *jobs.Registry
 	// Stages run after metadata in every round (previews, shorts).
 	Stages []Stage
+	// MinFreeBytes pauses generation while the cache disk has less free space than this
+	// (FreeBytes reports it). Pending work simply waits; nothing is counted as failed.
+	MinFreeBytes uint64
+	FreeBytes    func() (uint64, error)
+	Paused       atomic.Bool
 
 	wake chan struct{}
 	once sync.Once
@@ -121,6 +126,19 @@ func (e *Extractor) Round(ctx context.Context) (int, error) {
 	e.init()
 	e.running.Store(true)
 	defer e.running.Store(false)
+
+	if e.FreeBytes != nil && e.MinFreeBytes > 0 {
+		free, err := e.FreeBytes()
+		if err == nil && free < e.MinFreeBytes {
+			if !e.Paused.Swap(true) {
+				slog.Warn("generation paused: cache disk nearly full", "free_bytes", free, "min_free_bytes", e.MinFreeBytes)
+			}
+			return 0, nil
+		}
+		if e.Paused.Swap(false) {
+			slog.Info("generation resumed", "free_bytes", free)
+		}
+	}
 
 	total := 0
 	start := time.Now()

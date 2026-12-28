@@ -127,3 +127,18 @@ func TestCancelStopsRoundWithoutCountingAttempts(t *testing.T) {
 		t.Fatalf("cancellation counted as failures: %v", store.failures)
 	}
 }
+
+func TestLowDiskPausesWithoutFailures(t *testing.T) {
+	store := newFakeStore(3)
+	free := uint64(10)
+	e := &Extractor{Store: store, Tools: &fakeTools{}, MediaDir: "/lib", CacheDir: t.TempDir(), Workers: 2,
+		MinFreeBytes: 100, FreeBytes: func() (uint64, error) { return free, nil }}
+	n, err := e.Round(context.Background())
+	if err != nil || n != 0 || !e.Paused.Load() || len(store.failures) != 0 {
+		t.Fatalf("low disk: n=%d err=%v paused=%v failures=%v", n, err, e.Paused.Load(), store.failures)
+	}
+	free = 1000
+	if n, _ := e.Round(context.Background()); n != 3 || e.Paused.Load() {
+		t.Fatalf("after freeing space: n=%d paused=%v", n, e.Paused.Load())
+	}
+}

@@ -19,6 +19,9 @@ import (
 type Result struct {
 	Media    []media.Media
 	Warnings []string
+	// HasMovies / HasComics: the top-level folders exist. Neither means the library root looks
+	// unmounted (an empty mount point), which the caller must not mistake for "everything deleted".
+	HasMovies, HasComics bool
 }
 
 const ctxCheckEvery = 64
@@ -60,6 +63,11 @@ func Scan(ctx context.Context, fsys fs.FS) (Result, error) {
 		switch {
 		case !nested: // a root entry
 			if d.IsDir() && (top == moviesDir || top == comicsDir) {
+				if top == moviesDir {
+					res.HasMovies = true
+				} else {
+					res.HasComics = true
+				}
 				return nil
 			}
 			warn("%s: not under movies/ or comics/, ignored", p)

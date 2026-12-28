@@ -30,6 +30,8 @@ type Deps struct {
 	Auth     *auth.Service     // nil: no authentication (tests only — main always sets it)
 	Shorts   ShortsStore       // nil disables the shorts endpoints
 	Metrics  *metrics.Registry // nil disables /metrics and request metrics
+	Health   []Check           // readiness checks behind GET /health
+	Limits   *RateLimits       // nil: no per-user/IP rate limits (login keeps its own)
 	// TrustProxy reads the client IP from X-Forwarded-For (behind Caddy, M16).
 	TrustProxy bool
 }
@@ -37,7 +39,7 @@ type Deps struct {
 // NewHandler returns the whole API with middleware applied.
 func NewHandler(d Deps) http.Handler {
 	mux := http.NewServeMux()
-	mux.Handle("GET /health", HandlerE(health))
+	mux.Handle("GET /health", healthHandler(d.Health))
 
 	m := &mediaHandlers{repo: d.Media, progress: d.Progress}
 	mux.Handle("GET /api/media", HandlerE(m.list))
@@ -79,10 +81,10 @@ func NewHandler(d Deps) http.Handler {
 		mux.Handle("GET /api/jobs/{id}", HandlerE(jh.get))
 	}
 
-	mws := []Middleware{RequestID, Logging, Recover}
+	mws := []Middleware{RequestID, SecurityHeaders, Logging, Recover}
 	if d.Metrics != nil {
 		mux.Handle("GET /metrics", loopbackOnly(d.TrustProxy, d.Metrics.Handler()))
-		mws = []Middleware{RequestID, Metrics(d.Metrics), Logging, Recover}
+		mws = []Middleware{RequestID, SecurityHeaders, Metrics(d.Metrics), Logging, Recover}
 	}
 	if d.Auth != nil {
 		ah := &authHandlers{svc: d.Auth, limiter: NewRateLimiter(10, 5), trustProxy: d.TrustProxy}
@@ -91,12 +93,10 @@ func NewHandler(d Deps) http.Handler {
 		mux.Handle("GET /api/auth/me", HandlerE(ah.me))
 		mws = append(mws, RequireUser(d.Auth))
 	}
+	if d.Limits != nil {
+		mws = append(mws, d.Limits.Middleware)
+	}
 	return Chain(capturePattern(mux), mws...)
-}
-
-func health(w http.ResponseWriter, r *http.Request) error {
-	respondJSON(w, http.StatusOK, map[string]string{"status": "ok"})
-	return nil
 }
 
 type scanStarted struct {

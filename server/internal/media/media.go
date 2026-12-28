@@ -82,6 +82,9 @@ type Media struct {
 	Comic       *ComicMeta `json:"comic,omitempty"`
 	Video       *VideoMeta `json:"video,omitempty"`
 	Progress    *Progress  `json:"progress,omitempty"` // the requesting user's; set by the API layer
+	// Unreadable: ffprobe failed on every attempt for this version of the file (corrupt or an
+	// unsupported container). The app says so instead of "preparing" forever.
+	Unreadable bool `json:"unreadable,omitempty"`
 }
 
 // Progress is where one user is in one item (package progress has the rules and the store).

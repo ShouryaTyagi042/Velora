@@ -23,6 +23,18 @@ export function messageFor(error: Error): { title: string; detail: string; offli
         offline: false,
       };
     if (error.status === 401) return { title: 'Signed out', detail: 'Sign in again to keep watching.', offline: false };
+    if (error.status === 429)
+      return {
+        title: 'Slow down a little',
+        detail: 'Too many requests at once. Try again in a moment.',
+        offline: false,
+      };
+    if (error.status === 503)
+      return {
+        title: 'Velora is starting up or its database is down',
+        detail: 'Try again in a few seconds.',
+        offline: false,
+      };
     if (error.status >= 500)
       return {
         title: 'The server hit a problem',

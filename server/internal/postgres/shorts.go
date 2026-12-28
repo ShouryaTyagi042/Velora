@@ -147,3 +147,28 @@ func (r *MediaRepo) ShortsFeed(ctx context.Context, seed string, after *shorts.F
 	}
 	return items, nil
 }
+
+// ReferencedCachePaths lists every thumbnail, preview and clip still in use: those of visible
+// items and of items missing for less than the grace period (a drive may come back).
+func (r *MediaRepo) ReferencedCachePaths(ctx context.Context, missingBefore time.Time) (map[string]bool, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		with kept as (select id from media where missing_since is null or missing_since > $1)
+		select vm.thumbnail_path from video_metadata vm join kept on kept.id = vm.media_id where vm.thumbnail_path is not null
+		union all
+		select vm.preview_path from video_metadata vm join kept on kept.id = vm.media_id where vm.preview_path is not null
+		union all
+		select s.path from video_shorts s join kept on kept.id = s.media_id`, missingBefore)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var p string
+		if err := rows.Scan(&p); err != nil {
+			return nil, err
+		}
+		out[p] = true
+	}
+	return out, rows.Err()
+}

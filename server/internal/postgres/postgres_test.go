@@ -5,8 +5,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/ShouryaTyagi042/Velora/server/internal/auth"
@@ -329,5 +331,31 @@ func TestShortsFeedPaging(t *testing.T) {
 	}
 	if _, _, err := r.ShortClip(ctx, clipped, 7); !errors.Is(err, media.ErrNotFound) {
 		t.Fatalf("missing clip err = %v", err)
+	}
+}
+
+// Drill 9: a migration that fails must leave the database at the previous version, untouched.
+func TestFailedMigrationRollsBack(t *testing.T) {
+	db := fresh(t)
+	ctx := context.Background()
+	before, err := Migrate(ctx, db, migrations.FS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad := fstest.MapFS{}
+	entries, _ := fs.ReadDir(migrations.FS, ".")
+	for _, e := range entries {
+		b, _ := fs.ReadFile(migrations.FS, e.Name())
+		bad[e.Name()] = &fstest.MapFile{Data: b}
+	}
+	bad["9998_half.sql"] = &fstest.MapFile{Data: []byte("create table half_done (id int); select 1/0;")}
+	got, err := Migrate(ctx, db, bad)
+	if err == nil || got != before {
+		t.Fatalf("bad migration: version %d, err %v", got, err)
+	}
+	var exists bool
+	db.QueryRow(`select exists (select 1 from information_schema.tables where table_name = 'half_done')`).Scan(&exists)
+	if exists {
+		t.Fatal("a failed migration left a table behind")
 	}
 }

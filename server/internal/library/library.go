@@ -3,6 +3,7 @@ package library
 
 import (
 	"context"
+	"errors"
 	"io/fs"
 	"log/slog"
 	"sync"
@@ -23,6 +24,9 @@ type Report struct {
 	Millis   int64         `json:"durationMs"`
 }
 
+// ErrNotMounted: the library root has neither movies/ nor comics/.
+var ErrNotMounted = errors.New("library root has no movies/ or comics/ folder: is the drive mounted? nothing was changed")
+
 // Library owns the media directory.
 type Library struct {
 	FS    fs.FS
@@ -42,6 +46,11 @@ func (l *Library) Scan(ctx context.Context) (Report, error) {
 	res, err := scanner.Scan(ctx, l.FS)
 	if err != nil {
 		return Report{}, err
+	}
+	// A drive that isn't mounted looks like an empty directory. Syncing that would mark the
+	// whole library missing; refuse instead and keep the last good state (drill 10).
+	if !res.HasMovies && !res.HasComics {
+		return Report{}, ErrNotMounted
 	}
 	st, err := l.Store.Sync(ctx, res.Media, start)
 	if err != nil {

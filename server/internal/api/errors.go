@@ -1,9 +1,12 @@
 package api
 
 import (
+	"database/sql/driver"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
+	"syscall"
 
 	"github.com/ShouryaTyagi042/Velora/server/internal/media"
 )
@@ -47,7 +50,18 @@ func toAPIError(err error) *Error {
 	case errors.Is(err, media.ErrFolderActor):
 		return &Error{Status: http.StatusConflict, Code: "conflict",
 			Message: "this actor comes from the folder name; rename or move the folder instead", Err: err}
+	case unavailable(err):
+		return &Error{Status: http.StatusServiceUnavailable, Code: "unavailable",
+			Message: "the database is unreachable; try again shortly", Err: err}
 	default:
 		return &Error{Status: http.StatusInternalServerError, Code: "internal", Message: "internal error", Err: err}
 	}
+}
+
+// unavailable reports errors that mean "a dependency is down", not "this request is wrong":
+// refused or dropped connections to the database. Those are a 503 (retry later), not a 500.
+func unavailable(err error) bool {
+	var opErr *net.OpError
+	return errors.As(err, &opErr) || errors.Is(err, driver.ErrBadConn) || errors.Is(err, syscall.ECONNREFUSED) ||
+		errors.Is(err, syscall.ECONNRESET)
 }
