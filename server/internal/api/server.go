@@ -38,6 +38,9 @@ func NewHandler(d Deps) http.Handler {
 	if d.Files != nil {
 		st := &streamHandlers{repo: d.Media, files: d.Files}
 		mux.Handle("GET /api/media/{id}/stream", HandlerE(st.stream)) // GET also matches HEAD
+		ch := &comicHandlers{repo: d.Media, files: d.Files}
+		mux.Handle("GET /api/media/{id}/pages", HandlerE(ch.pages))
+		mux.Handle("GET /api/media/{id}/pages/{n}", HandlerE(ch.page))
 	}
 	if d.Library != nil {
 		mux.Handle("POST /api/scan", HandlerE(scanHandler(d.Library)))

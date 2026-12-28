@@ -111,7 +111,7 @@ function Details({ m: initial }: { m: Media }) {
       <Button
         title={isVideo ? 'Play' : 'Read'}
         onPress={() =>
-          isVideo ? router.push({ pathname: '/player/[id]', params: { id: m.id, title: m.title } }) : undefined
+          router.push({ pathname: isVideo ? '/player/[id]' : '/reader/[id]', params: { id: m.id, title: m.title } })
         }
         style={styles.cta}
       />

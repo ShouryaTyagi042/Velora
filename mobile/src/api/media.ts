@@ -38,3 +38,12 @@ export const addActor = (id: string, name: string) =>
 /** Unlinks a manual actor. Folder actors answer 409. */
 export const removeActor = (id: string, name: string) =>
   sendJSON<void>('DELETE', `/api/media/${encodeURIComponent(id)}/actors/${encodeURIComponent(name)}`);
+
+export type ComicPages = { pageCount: number; version: string };
+
+export const getPages = (id: string, r?: RequestOptions) =>
+  getJSON<ComicPages>(`/api/media/${encodeURIComponent(id)}/pages`, r);
+
+/** Page n (1-based). The version makes the URL immutable, so each page downloads once. */
+export const pageUrl = (id: string, n: number, version: string) =>
+  `${baseUrl}/api/media/${encodeURIComponent(id)}/pages/${n}?v=${encodeURIComponent(version)}`;

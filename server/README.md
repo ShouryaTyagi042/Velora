@@ -72,6 +72,8 @@ Every response carries `X-Request-ID`. Errors share one envelope:
 | `GET /api/media/{id}` | `Media`, or `404` |
 | `GET /api/media/{id}/thumbnail` | `501` (until M9) |
 | `GET\|HEAD /api/media/{id}/stream` | the video file: `200`, `206` + `Content-Range` for `Range`, `416` past the end, `304` on `If-Modified-Since`; `400` for a comic |
+| `GET /api/media/{id}/pages` | `{"pageCount","version"}` for a comic; `404` otherwise |
+| `GET /api/media/{id}/pages/{n}?v=` | page `n` (1-based) as an image; `immutable` when `v` is the current version; `400` junk `n`, `404` out of range |
 | `GET /api/actors` | `{"items":[{"name","videoCount"}]}` |
 | `POST /api/media/{id}/actors` `{"name"}` | `200` Media; idempotent; `400` for a comic or a bad name |
 | `DELETE /api/media/{id}/actors/{name}` | `204`; `409` for a folder actor; `404` if not linked |

@@ -1,0 +1,130 @@
+import { Image } from 'expo-image';
+import { memo } from 'react';
+import { StyleSheet } from 'react-native';
+import {
+  GestureDetector,
+  useExclusiveGestures,
+  usePanGesture,
+  usePinchGesture,
+  useSimultaneousGestures,
+  useTapGesture,
+} from 'react-native-gesture-handler';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
+
+const MAX_SCALE = 5;
+
+type Props = {
+  uri: string;
+  width: number;
+  height: number;
+  /** Zoomed in: the list must stop paging so a pan moves the page, not the list. */
+  onZoomChange: (zoomed: boolean) => void;
+  onTap: () => void;
+  label: string;
+};
+
+function clamp(v: number, lo: number, hi: number) {
+  'worklet';
+  return Math.min(Math.max(v, lo), hi);
+}
+
+/** One page: pinch to zoom, pan while zoomed, double-tap to reset, single tap toggles the UI. */
+function ComicPageImpl({ uri, width, height, onZoomChange, onTap, label }: Props) {
+  const scale = useSharedValue(1);
+  const savedScale = useSharedValue(1);
+  const tx = useSharedValue(0);
+  const ty = useSharedValue(0);
+  const savedTx = useSharedValue(0);
+  const savedTy = useSharedValue(0);
+  const zoomed = useSharedValue(false);
+
+  const bound = (s: number, size: number) => {
+    'worklet';
+    return ((s - 1) * size) / 2;
+  };
+
+  const reset = () => {
+    'worklet';
+    scale.value = withTiming(1);
+    tx.value = withTiming(0);
+    ty.value = withTiming(0);
+    savedScale.value = 1;
+    savedTx.value = 0;
+    savedTy.value = 0;
+    if (zoomed.value) {
+      zoomed.value = false;
+      scheduleOnRN(onZoomChange, false);
+    }
+  };
+
+  const pinch = usePinchGesture({
+    onUpdate: (e) => {
+      'worklet';
+      scale.value = clamp(savedScale.value * e.scale, 1, MAX_SCALE);
+    },
+    onDeactivate: () => {
+      'worklet';
+      if (scale.value < 1.02) {
+        reset();
+        return;
+      }
+      savedScale.value = scale.value;
+      tx.value = clamp(tx.value, -bound(scale.value, width), bound(scale.value, width));
+      ty.value = clamp(ty.value, -bound(scale.value, height), bound(scale.value, height));
+      savedTx.value = tx.value;
+      savedTy.value = ty.value;
+      if (!zoomed.value) {
+        zoomed.value = true;
+        scheduleOnRN(onZoomChange, true);
+      }
+    },
+  });
+
+  const pan = usePanGesture({
+    minPointers: 1,
+    onUpdate: (e) => {
+      'worklet';
+      if (!zoomed.value) return;
+      tx.value = clamp(savedTx.value + e.translationX, -bound(scale.value, width), bound(scale.value, width));
+      ty.value = clamp(savedTy.value + e.translationY, -bound(scale.value, height), bound(scale.value, height));
+    },
+    onDeactivate: () => {
+      'worklet';
+      savedTx.value = tx.value;
+      savedTy.value = ty.value;
+    },
+  });
+
+  const doubleTap = useTapGesture({
+    numberOfTaps: 2,
+    onActivate: () => {
+      'worklet';
+      reset();
+    },
+  });
+  const singleTap = useTapGesture({
+    numberOfTaps: 1,
+    onActivate: () => {
+      'worklet';
+      scheduleOnRN(onTap);
+    },
+  });
+
+  const taps = useExclusiveGestures(doubleTap, singleTap);
+  const gesture = useSimultaneousGestures(pinch, pan, taps);
+
+  const style = useAnimatedStyle(() => ({
+    transform: [{ translateX: tx.value }, { translateY: ty.value }, { scale: scale.value }],
+  }));
+
+  return (
+    <GestureDetector gesture={gesture}>
+      <Animated.View style={[{ width, height }, style]} accessibilityLabel={label} accessibilityRole="image">
+        <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="contain" cachePolicy="disk" recyclingKey={uri} transition={0} />
+      </Animated.View>
+    </GestureDetector>
+  );
+}
+
+export const ComicPage = memo(ComicPageImpl);
