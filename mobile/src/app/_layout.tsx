@@ -1,5 +1,19 @@
-import { Stack } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { useColorScheme } from 'react-native';
+
+import { palette } from '@/theme/tokens';
 
 export default function RootLayout() {
-  return <Stack screenOptions={{ title: 'Velora' }} />;
+  const scheme = useColorScheme();
+  const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
+  const c = scheme === 'dark' ? palette.dark : palette.light;
+  const theme = { ...base, colors: { ...base.colors, background: c.bg, card: c.surface, text: c.text, primary: c.accent, border: c.border } };
+  return (
+    <ThemeProvider value={theme}>
+      <Stack screenOptions={{ headerBackButtonDisplayMode: 'minimal' }}>
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="media/[id]" options={{ title: '', headerTransparent: true }} />
+      </Stack>
+    </ThemeProvider>
+  );
 }

@@ -1,0 +1,64 @@
+import { useCallback } from 'react';
+import { FlatList, RefreshControl, ScrollView, StyleSheet, View, type ListRenderItem } from 'react-native';
+
+import { listMedia, type Media } from '@/api/media';
+import { EmptyView } from '@/components/EmptyView';
+import { ErrorView } from '@/components/ErrorView';
+import { Loading } from '@/components/Loading';
+import { MediaCard } from '@/components/MediaCard';
+import { Screen } from '@/components/Screen';
+import { Text } from '@/components/Text';
+import { useAsync } from '@/hooks/useAsync';
+import { space } from '@/theme/theme';
+
+const RECENT = 10;
+
+function Row({ title, items }: { title: string; items: Media[] }) {
+  const renderItem: ListRenderItem<Media> = useCallback(({ item }) => <MediaCard media={item} width={item.kind === 'video' ? 220 : 120} />, []);
+  return (
+    <View style={styles.section}>
+      <Text variant="title" accessibilityRole="header" style={styles.sectionTitle}>
+        {title}
+      </Text>
+      <FlatList
+        horizontal
+        data={items}
+        keyExtractor={(m) => m.id}
+        renderItem={renderItem}
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.rowContent}
+      />
+    </View>
+  );
+}
+
+export default function Home() {
+  // Recently added, newest first. M12 moves the sort and limit to the server.
+  const { state, refetch } = useAsync(async (signal) => {
+    const { items } = await listMedia({}, { signal });
+    return [...items].sort((a, b) => b.addedAt.localeCompare(a.addedAt)).slice(0, RECENT);
+  }, []);
+
+  let body;
+  if (state.status === 'error' && !state.data) body = <ErrorView error={state.error} onRetry={refetch} />;
+  else if (!state.data) body = <Loading />;
+  else if (state.data.length === 0)
+    body = <EmptyView title="Your library is empty" detail="Put videos in movies/<actor>/ and comics in comics/<title>/, then rescan." />;
+  else
+    body = (
+      <ScrollView
+        contentContainerStyle={styles.content}
+        refreshControl={<RefreshControl refreshing={state.status === 'loading'} onRefresh={refetch} />}>
+        <Row title="Recently added" items={state.data} />
+      </ScrollView>
+    );
+
+  return <Screen title="Velora">{body}</Screen>;
+}
+
+const styles = StyleSheet.create({
+  content: { paddingBottom: space.xxl, gap: space.xl },
+  section: { gap: space.md },
+  sectionTitle: { paddingHorizontal: space.lg },
+  rowContent: { paddingHorizontal: space.lg, gap: space.md },
+});
