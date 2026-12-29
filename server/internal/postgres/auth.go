@@ -89,3 +89,21 @@ func (r *AuthRepo) DeleteExpiredSessions(ctx context.Context, now time.Time) (in
 	}
 	return res.RowsAffected()
 }
+
+// ListUsers returns every account, by id. The scanner matches library folders against it.
+func (r *AuthRepo) ListUsers(ctx context.Context) ([]auth.User, error) {
+	rows, err := r.db.QueryContext(ctx, `select id, username from users order by id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []auth.User
+	for rows.Next() {
+		var u auth.User
+		if err := rows.Scan(&u.ID, &u.Username); err != nil {
+			return nil, err
+		}
+		out = append(out, u)
+	}
+	return out, rows.Err()
+}

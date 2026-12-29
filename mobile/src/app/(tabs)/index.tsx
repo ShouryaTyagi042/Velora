@@ -4,6 +4,7 @@ import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View, type
 
 import { getContinue, listMedia, type Media } from '@/api/media';
 import { PreviewProvider, usePreview } from '@/preview/PreviewProvider';
+import { useMediaFolder } from '@/auth/useMediaFolder';
 import { EmptyView } from '@/components/EmptyView';
 import { Icon } from '@/components/Icon';
 import { ErrorView } from '@/components/ErrorView';
@@ -50,6 +51,7 @@ export default function Home() {
 
 function HomeScreen() {
   const c = useColors();
+  const folder = useMediaFolder();
   // Recently added (sorted and limited by the server, on an index), plus Continue.
   const { state, refetch } = useAsync(async (signal) => {
     const [{ items: recent }, cont] = await Promise.all([
@@ -81,7 +83,7 @@ function HomeScreen() {
     body = (
       <EmptyView
         title="Your library is empty"
-        detail="Put videos in movies/<actor>/ and comics in comics/<title>/, then rescan."
+        detail={`Put videos in ${folder}movies/<actor>/ and comics in ${folder}comics/<title>/ in the server's library, then rescan.`}
       />
     );
   else

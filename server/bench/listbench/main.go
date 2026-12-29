@@ -24,18 +24,25 @@ func main() {
 	}
 	defer db.Close()
 	repo := postgres.NewMediaRepo(db)
+	// Lists run as the seeded account 'bench'; 'other' owns as many rows again (ADR 016).
+	var owner int64
+	if err := db.QueryRow(`select id from users where username = 'bench'`).Scan(&owner); err != nil {
+		fmt.Fprintln(os.Stderr, "seed the database with bench/seed.sql first:", err)
+		os.Exit(1)
+	}
 
 	// A cursor half-way through the title order: the "deep page" an OFFSET would make slow.
 	var mid media.Cursor
 	var id int64
-	if err := db.QueryRow(`select title, id from media where missing_since is null
-		order by lower(title), id offset (select count(*)/2 from media)`).Scan(&mid.Title, &id); err != nil {
+	if err := db.QueryRow(`select title, id from media where owner_id = $1 and missing_since is null
+		order by lower(title), id offset (select count(*)/2 from media where owner_id = $1)`, owner).Scan(&mid.Title, &id); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 	mid.ID = fmt.Sprint(id)
 	var midRecent media.Cursor
-	db.QueryRow(`select added_at, id from media order by added_at desc, id desc offset (select count(*)/2 from media)`).Scan(&midRecent.AddedAt, &id)
+	db.QueryRow(`select added_at, id from media where owner_id = $1 order by added_at desc, id desc
+		offset (select count(*)/2 from media where owner_id = $1)`, owner).Scan(&midRecent.AddedAt, &id)
 	midRecent.ID = fmt.Sprint(id)
 
 	cases := []struct {
@@ -57,7 +64,7 @@ func main() {
 		n := 0
 		for i := range 60 {
 			start := time.Now()
-			items, err := repo.List(ctx, c.f)
+			items, err := repo.List(ctx, owner, c.f)
 			d := time.Since(start)
 			if err != nil {
 				fmt.Fprintln(os.Stderr, c.name, err)

@@ -28,7 +28,7 @@ func cacheFor(w http.ResponseWriter, r *http.Request, version string) {
 }
 
 func (h *comicHandlers) comic(r *http.Request) (media.Media, error) {
-	m, err := h.repo.Get(r.Context(), r.PathValue("id"))
+	m, err := h.repo.Get(r.Context(), userID(r), r.PathValue("id"))
 	if err != nil {
 		return m, err
 	}

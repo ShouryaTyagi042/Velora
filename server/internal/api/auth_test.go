@@ -28,7 +28,9 @@ func authHandler(t *testing.T, now *time.Time) (http.Handler, *auth.Service) {
 
 type fakeScanner struct{}
 
-func (fakeScanner) Scan(context.Context) (library.Report, error) { return library.Report{}, nil }
+func (fakeScanner) ScanUser(context.Context, int64) (library.Report, error) {
+	return library.Report{}, nil
+}
 
 func req(h http.Handler, method, path, body, token string) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(method, path, strings.NewReader(body))

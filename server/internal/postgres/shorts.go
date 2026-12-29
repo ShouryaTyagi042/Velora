@@ -55,7 +55,7 @@ func (r *MediaRepo) RecordShortsFailure(ctx context.Context, mediaID, msg string
 }
 
 // ShortClip returns one clip's file, for serving.
-func (r *MediaRepo) ShortClip(ctx context.Context, mediaID string, n int) (path string, version string, err error) {
+func (r *MediaRepo) ShortClip(ctx context.Context, owner int64, mediaID string, n int) (path string, version string, err error) {
 	id, err := parseID(mediaID)
 	if err != nil {
 		return "", "", err
@@ -63,19 +63,20 @@ func (r *MediaRepo) ShortClip(ctx context.Context, mediaID string, n int) (path 
 	var mod time.Time
 	err = r.db.QueryRowContext(ctx, `select s.path, m.mod_time from video_shorts s join media m on m.id = s.media_id
 		join video_metadata vm on vm.media_id = m.id
-		where s.media_id = $1 and s.n = $2 and m.missing_since is null and vm.shorts_source_mod_time = m.mod_time`, id, n).Scan(&path, &mod)
+		where s.media_id = $1 and s.n = $2 and m.owner_id = $3 and m.missing_since is null
+		  and vm.shorts_source_mod_time = m.mod_time`, id, n, owner).Scan(&path, &mod)
 	if err == sql.ErrNoRows {
 		return "", "", fmt.Errorf("short %s/%d: %w", mediaID, n, media.ErrNotFound)
 	}
 	return path, strconv.FormatInt(mod.UnixMilli(), 10), err
 }
 
-// ShortsFeed returns the next page of a seeded feed: every visible comic and every video with
+// ShortsFeed returns the next page of one owner's seeded feed: every visible comic and every video with
 // current clips, in md5(seed || id) order. The order is a pure function of the seed, so paging
 // with a (key, id) cursor never repeats or skips, and a new seed is a new shuffle — no state on
 // the server.
-func (r *MediaRepo) ShortsFeed(ctx context.Context, seed string, after *shorts.FeedCursor, limit int) ([]shorts.FeedItem, error) {
-	args := []any{seed, limit}
+func (r *MediaRepo) ShortsFeed(ctx context.Context, owner int64, seed string, after *shorts.FeedCursor, limit int) ([]shorts.FeedItem, error) {
+	args := []any{seed, limit, owner}
 	cond := ""
 	if after != nil {
 		id, err := strconv.ParseInt(after.ID, 10, 64)
@@ -83,14 +84,14 @@ func (r *MediaRepo) ShortsFeed(ctx context.Context, seed string, after *shorts.F
 			return nil, fmt.Errorf("cursor: %w", media.ErrNotFound)
 		}
 		args = append(args, after.Key, id)
-		cond = ` and (md5($1 || m.id::text), m.id) > ($3, $4)`
+		cond = ` and (md5($1 || m.id::text), m.id) > ($4, $5)`
 	}
 	rows, err := r.db.QueryContext(ctx, `
 		select m.id, m.kind, m.title, m.mod_time, coalesce(cm.page_count, 0), md5($1 || m.id::text) as k
 		from media m
 		left join comic_metadata cm on cm.media_id = m.id
 		left join video_metadata vm on vm.media_id = m.id
-		where m.missing_since is null
+		where m.owner_id = $3 and m.missing_since is null
 		  and (m.kind = 'comic'
 		       or (vm.shorts_source_mod_time = m.mod_time and exists (select 1 from video_shorts s where s.media_id = m.id)))`+cond+`
 		order by k, m.id

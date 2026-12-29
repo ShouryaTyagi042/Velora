@@ -26,7 +26,7 @@ type streamHandlers struct {
 // If-Modified-Since, HEAD, 206/416 and Content-Range; the player's own TCP reads are the
 // throttle, so memory stays flat however big the file is (ADR 005).
 func (h *streamHandlers) stream(w http.ResponseWriter, r *http.Request) error {
-	m, err := h.repo.Get(r.Context(), r.PathValue("id"))
+	m, err := h.repo.Get(r.Context(), userID(r), r.PathValue("id"))
 	if err != nil {
 		return err
 	}

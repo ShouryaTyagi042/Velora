@@ -19,8 +19,8 @@ import (
 
 // ShortsStore is what the shorts endpoints read.
 type ShortsStore interface {
-	ShortsFeed(ctx context.Context, seed string, after *shorts.FeedCursor, limit int) ([]shorts.FeedItem, error)
-	ShortClip(ctx context.Context, mediaID string, n int) (path, version string, err error)
+	ShortsFeed(ctx context.Context, owner int64, seed string, after *shorts.FeedCursor, limit int) ([]shorts.FeedItem, error)
+	ShortClip(ctx context.Context, owner int64, mediaID string, n int) (path, version string, err error)
 }
 
 type shortsHandlers struct {
@@ -83,7 +83,7 @@ func (h *shortsHandlers) feed(w http.ResponseWriter, r *http.Request) error {
 		}
 		after = &c
 	}
-	items, err := h.store.ShortsFeed(r.Context(), seed, after, limit+1)
+	items, err := h.store.ShortsFeed(r.Context(), userID(r), seed, after, limit+1)
 	if errors.Is(err, media.ErrNotFound) {
 		return validation("cursor is malformed")
 	}
@@ -128,7 +128,7 @@ func (h *shortsHandlers) clip(w http.ResponseWriter, r *http.Request) error {
 	if !ok || err != nil || n < 0 {
 		return notFound("no such clip")
 	}
-	rel, version, err := h.store.ShortClip(r.Context(), r.PathValue("id"), n)
+	rel, version, err := h.store.ShortClip(r.Context(), userID(r), r.PathValue("id"), n)
 	if err != nil {
 		return err
 	}

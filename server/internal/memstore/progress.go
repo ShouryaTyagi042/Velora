@@ -30,7 +30,7 @@ func NewProgress(repo media.Repository) *Progress {
 
 func (s *Progress) put(ctx context.Context, user int64, p progress.Progress) (progress.Progress, error) {
 	if s.Media != nil {
-		if _, err := s.Media.Get(ctx, p.MediaID); err != nil {
+		if _, err := s.Media.Get(ctx, user, p.MediaID); err != nil {
 			return progress.Progress{}, err
 		}
 	}

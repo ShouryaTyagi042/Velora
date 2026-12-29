@@ -69,19 +69,22 @@ type PendingVideo struct {
 // Media is one item in the library. It is flat on purpose (ADR 002): kind-specific
 // metadata hangs off it as optional pointers, nil for the other kind.
 type Media struct {
-	ID          string     `json:"id"` // the store's id; opaque to clients
-	Fingerprint string     `json:"-"`  // identity across scans: IDFor(RelPath) today (ADR 004)
-	Title       string     `json:"title"`
-	Kind        Kind       `json:"kind"`
-	RelPath     string     `json:"-"` // slash-separated, relative to the library root; never sent
-	MimeType    string     `json:"mimeType,omitempty"`
-	SizeBytes   int64      `json:"sizeBytes"`
-	ModTime     time.Time  `json:"modTime"`
-	AddedAt     time.Time  `json:"addedAt"`
-	Actors      []ActorTag `json:"actors,omitempty"`
-	Comic       *ComicMeta `json:"comic,omitempty"`
-	Video       *VideoMeta `json:"video,omitempty"`
-	Progress    *Progress  `json:"progress,omitempty"` // the requesting user's; set by the API layer
+	ID          string `json:"id"` // the store's id; opaque to clients
+	Fingerprint string `json:"-"`  // identity across scans: IDFor(RelPath) today (ADR 004)
+	// OwnerID is the account the item belongs to: the user whose folder it was found in
+	// (<library>/<username>/…, ADR 016). Never sent; every read is already scoped to it.
+	OwnerID   int64      `json:"-"`
+	Title     string     `json:"title"`
+	Kind      Kind       `json:"kind"`
+	RelPath   string     `json:"-"` // slash-separated, relative to the library root (starts with the owner's folder); never sent
+	MimeType  string     `json:"mimeType,omitempty"`
+	SizeBytes int64      `json:"sizeBytes"`
+	ModTime   time.Time  `json:"modTime"`
+	AddedAt   time.Time  `json:"addedAt"`
+	Actors    []ActorTag `json:"actors,omitempty"`
+	Comic     *ComicMeta `json:"comic,omitempty"`
+	Video     *VideoMeta `json:"video,omitempty"`
+	Progress  *Progress  `json:"progress,omitempty"` // the requesting user's; set by the API layer
 	// Unreadable: ffprobe failed on every attempt for this version of the file (corrupt or an
 	// unsupported container). The app says so instead of "preparing" forever.
 	Unreadable bool `json:"unreadable,omitempty"`

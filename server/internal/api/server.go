@@ -14,9 +14,9 @@ import (
 	"github.com/ShouryaTyagi042/Velora/server/internal/progress"
 )
 
-// Scanner runs a library scan. *library.Library satisfies it.
+// Scanner rescans one account's folder. *library.Library satisfies it.
 type Scanner interface {
-	Scan(ctx context.Context) (library.Report, error)
+	ScanUser(ctx context.Context, userID int64) (library.Report, error)
 }
 
 // Deps is everything the handlers need. main builds it; tests build it with memstore.
@@ -109,21 +109,23 @@ type scanStarted struct {
 	Started bool   `json:"started"` // false: a scan was already running; this is its id
 }
 
-// scanHandler starts a scan as a background job and answers 202 straight away: the request no
-// longer waits for the disk walk (the M3 version blocked for the whole scan). Without a job
-// registry (tests) it scans inline and returns the report.
+// scanHandler rescans the signed-in user's folder (<root>/<username>/) as a background job and
+// answers 202 straight away: the request doesn't wait for the disk walk. The job is the
+// user's, so only they see its report (it names their files). Without a job registry (tests)
+// it scans inline and returns the report.
 func scanHandler(lib Scanner, reg *jobs.Registry) HandlerE {
 	return func(w http.ResponseWriter, r *http.Request) error {
+		user := userID(r)
 		if reg == nil {
-			rep, err := lib.Scan(r.Context())
+			rep, err := lib.ScanUser(r.Context(), user)
 			if err != nil {
 				return err
 			}
 			respondJSON(w, http.StatusOK, rep)
 			return nil
 		}
-		job, started := reg.StartOnce("scan", func(ctx context.Context, j *jobs.Job) (any, error) {
-			rep, err := lib.Scan(ctx)
+		job, started := reg.StartOnceFor(user, "scan", func(ctx context.Context, j *jobs.Job) (any, error) {
+			rep, err := lib.ScanUser(ctx, user)
 			if err != nil {
 				return nil, err
 			}
@@ -143,14 +145,22 @@ type jobList struct {
 	Items []jobs.Snapshot `json:"items"`
 }
 
+// Jobs are listed for the user who asked: system jobs plus their own, never another user's.
 func (h *jobHandlers) list(w http.ResponseWriter, r *http.Request) error {
-	respondJSON(w, http.StatusOK, jobList{Items: h.jobs.List()})
+	user := userID(r)
+	items := []jobs.Snapshot{}
+	for _, s := range h.jobs.List() {
+		if s.VisibleTo(user) {
+			items = append(items, s)
+		}
+	}
+	respondJSON(w, http.StatusOK, jobList{Items: items})
 	return nil
 }
 
 func (h *jobHandlers) get(w http.ResponseWriter, r *http.Request) error {
 	s, ok := h.jobs.Get(r.PathValue("id"))
-	if !ok {
+	if !ok || !s.VisibleTo(userID(r)) {
 		return notFound("no job %s (finished jobs are kept for a while, not forever)", r.PathValue("id"))
 	}
 	w.Header().Set("Cache-Control", "no-store")

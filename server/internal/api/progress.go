@@ -51,7 +51,7 @@ func (h *progressHandlers) put(w http.ResponseWriter, r *http.Request) error {
 		at = now
 	}
 
-	m, err := h.media.Get(r.Context(), r.PathValue("id"))
+	m, err := h.media.Get(r.Context(), userID(r), r.PathValue("id"))
 	if err != nil {
 		return err
 	}
@@ -85,7 +85,7 @@ func (h *progressHandlers) put(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (h *progressHandlers) get(w http.ResponseWriter, r *http.Request) error {
-	m, err := h.media.Get(r.Context(), r.PathValue("id"))
+	m, err := h.media.Get(r.Context(), userID(r), r.PathValue("id"))
 	if err != nil {
 		return err
 	}
@@ -112,7 +112,7 @@ func (h *progressHandlers) continueRows(r *http.Request, kind media.Kind) ([]med
 	}
 	out := make([]media.Media, 0, len(rows))
 	for _, p := range rows {
-		m, err := h.media.Get(r.Context(), p.MediaID)
+		m, err := h.media.Get(r.Context(), userID(r), p.MediaID)
 		if errors.Is(err, media.ErrNotFound) {
 			continue // went missing between the two reads
 		}

@@ -48,13 +48,17 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// fresh empties every table (keeping the schema) and returns the db.
+// fresh empties every table (keeping the schema) and returns the db, with two accounts:
+// 'one' (id 1, which owns the media the tests sync) and 'two' (id 2).
 func fresh(t *testing.T) *sql.DB {
 	t.Helper()
 	if testDB == nil {
 		t.Skip("VELORA_TEST_DSN not set")
 	}
 	if _, err := testDB.Exec(truncateAll); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := testDB.Exec(`insert into users (username, password_hash) values ('one', 'x'), ('two', 'x')`); err != nil {
 		t.Fatal(err)
 	}
 	return testDB
@@ -82,7 +86,7 @@ func TestVideoMetadataLifecycle(t *testing.T) {
 	r := NewMediaRepo(db)
 	mod := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	v := media.Media{Fingerprint: "f", Kind: media.KindVideo, Title: "V", RelPath: "movies/v.mp4", MimeType: "video/mp4", SizeBytes: 1, ModTime: mod}
-	if _, err := r.Sync(ctx, []media.Media{v}, mod); err != nil {
+	if _, err := r.Sync(ctx, 1, []media.Media{v}, mod); err != nil {
 		t.Fatal(err)
 	}
 	pending, err := r.PendingVideos(ctx, 10, 3)
@@ -103,7 +107,7 @@ func TestVideoMetadataLifecycle(t *testing.T) {
 	// The file changes: attempts start over.
 	mod2 := mod.Add(time.Hour)
 	v.ModTime = mod2
-	r.Sync(ctx, []media.Media{v}, mod2)
+	r.Sync(ctx, 1, []media.Media{v}, mod2)
 	if p, _ := r.PendingVideos(ctx, 10, 3); len(p) != 1 {
 		t.Fatalf("changed file not pending: %v", p)
 	}
@@ -114,7 +118,7 @@ func TestVideoMetadataLifecycle(t *testing.T) {
 	if p, _ := r.PendingVideos(ctx, 10, 3); len(p) != 0 {
 		t.Fatalf("pending after success: %v", p)
 	}
-	got, err := r.Get(ctx, id)
+	got, err := r.Get(ctx, 1, id)
 	if err != nil || got.Video == nil || got.Video.DurationMs != 4000 || !got.Video.HasThumbnail || got.Video.ThumbPath != "thumbs/f.jpg" {
 		t.Fatalf("Get video meta = %+v, %v", got.Video, err)
 	}
@@ -125,15 +129,12 @@ func TestProgressGuardAndContinue(t *testing.T) {
 	ctx := context.Background()
 	mr, pr := NewMediaRepo(db), NewProgressRepo(db)
 	mod := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	if _, err := db.Exec(`insert into users (username, password_hash) values ('one', 'x'), ('two', 'x')`); err != nil {
-		t.Fatal(err)
-	}
-	mr.Sync(ctx, []media.Media{
+	mr.Sync(ctx, 1, []media.Media{
 		{Fingerprint: "v", Kind: media.KindVideo, Title: "V", RelPath: "movies/v.mp4", SizeBytes: 1, ModTime: mod},
 		{Fingerprint: "c", Kind: media.KindComic, Title: "C", RelPath: "comics/c", SizeBytes: 1, ModTime: mod,
 			Comic: &media.ComicMeta{PageCount: 3, Pages: []string{"1", "2", "3"}}},
 	}, mod)
-	items, _ := mr.List(ctx, media.ListFilter{})
+	items, _ := mr.List(ctx, 1, media.ListFilter{})
 	ids := map[string]string{}
 	for _, m := range items {
 		ids[m.Title] = m.ID
@@ -202,8 +203,8 @@ func TestAuthRepo(t *testing.T) {
 	}
 	// Progress rows now need a real user.
 	mr, pr := NewMediaRepo(db), NewProgressRepo(db)
-	mr.Sync(ctx, []media.Media{{Fingerprint: "v", Kind: media.KindVideo, Title: "V", RelPath: "movies/v.mp4", SizeBytes: 1, ModTime: now}}, now)
-	items, _ := mr.List(ctx, media.ListFilter{})
+	mr.Sync(ctx, 1, []media.Media{{Fingerprint: "v", Kind: media.KindVideo, Title: "V", RelPath: "movies/v.mp4", SizeBytes: 1, ModTime: now}}, now)
+	items, _ := mr.List(ctx, 1, media.ListFilter{})
 	if _, err := pr.PutVideo(ctx, u.ID, items[0].ID, 1, 100, now); err != nil {
 		t.Fatalf("progress for real user: %v", err)
 	}
@@ -217,7 +218,7 @@ func TestPreviewLifecycle(t *testing.T) {
 	ctx := context.Background()
 	r := NewMediaRepo(db)
 	mod := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	r.Sync(ctx, []media.Media{{Fingerprint: "f", Kind: media.KindVideo, Title: "V", RelPath: "movies/v.mp4", SizeBytes: 1, ModTime: mod}}, mod)
+	r.Sync(ctx, 1, []media.Media{{Fingerprint: "f", Kind: media.KindVideo, Title: "V", RelPath: "movies/v.mp4", SizeBytes: 1, ModTime: mod}}, mod)
 	if p, _ := r.PendingPreviews(ctx, 10, 3); len(p) != 0 {
 		t.Fatalf("preview pending before metadata: %v", p)
 	}
@@ -234,15 +235,15 @@ func TestPreviewLifecycle(t *testing.T) {
 		t.Fatalf("retried past max: %v", p)
 	}
 	r.SetPreview(ctx, id, "previews/f.mp4", mod)
-	got, _ := r.Get(ctx, id)
+	got, _ := r.Get(ctx, 1, id)
 	if got.Video == nil || !got.Video.HasPreview || got.Video.PreviewPath != "previews/f.mp4" {
 		t.Fatalf("video = %+v", got.Video)
 	}
 	// The file changes: the old preview is hidden until regenerated, and it is pending again.
 	mod2 := mod.Add(time.Hour)
-	r.Sync(ctx, []media.Media{{Fingerprint: "f", Kind: media.KindVideo, Title: "V", RelPath: "movies/v.mp4", SizeBytes: 1, ModTime: mod2}}, mod2)
+	r.Sync(ctx, 1, []media.Media{{Fingerprint: "f", Kind: media.KindVideo, Title: "V", RelPath: "movies/v.mp4", SizeBytes: 1, ModTime: mod2}}, mod2)
 	r.SetVideoMetadata(ctx, id, media.VideoMeta{DurationMs: 60_000}, mod2)
-	if got, _ := r.Get(ctx, id); got.Video.HasPreview {
+	if got, _ := r.Get(ctx, 1, id); got.Video.HasPreview {
 		t.Fatal("stale preview still advertised")
 	}
 	if p, _ := r.PendingPreviews(ctx, 10, 3); len(p) != 1 {
@@ -252,7 +253,7 @@ func TestPreviewLifecycle(t *testing.T) {
 
 func mustList(t *testing.T, r *MediaRepo) []media.Media {
 	t.Helper()
-	items, err := r.List(context.Background(), media.ListFilter{})
+	items, err := r.List(context.Background(), 1, media.ListFilter{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -273,7 +274,7 @@ func TestShortsFeedPaging(t *testing.T) {
 		found = append(found, media.Media{Fingerprint: fmt.Sprintf("c%d", i), Kind: media.KindComic, Title: fmt.Sprintf("C%d", i),
 			RelPath: fmt.Sprintf("comics/c%d", i), SizeBytes: 1, ModTime: mod, Comic: &media.ComicMeta{PageCount: 10, Pages: make([]string, 10)}})
 	}
-	r.Sync(ctx, found, mod)
+	r.Sync(ctx, 1, found, mod)
 	items := mustList(t, r)
 	withClips, clipped := 0, ""
 	for _, m := range items {
@@ -292,7 +293,7 @@ func TestShortsFeedPaging(t *testing.T) {
 		var ids []string
 		var after *shorts.FeedCursor
 		for range 20 {
-			got, err := r.ShortsFeed(ctx, seed, after, limit)
+			got, err := r.ShortsFeed(ctx, 1, seed, after, limit)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -326,10 +327,10 @@ func TestShortsFeedPaging(t *testing.T) {
 	if c := page("seed-b", 4); fmt.Sprint(c) == fmt.Sprint(a) {
 		t.Fatal("a new seed should reshuffle")
 	}
-	if p, _, err := r.ShortClip(ctx, clipped, 1); err != nil || p != "y" {
+	if p, _, err := r.ShortClip(ctx, 1, clipped, 1); err != nil || p != "y" {
 		t.Fatalf("ShortClip = %q, %v", p, err)
 	}
-	if _, _, err := r.ShortClip(ctx, clipped, 7); !errors.Is(err, media.ErrNotFound) {
+	if _, _, err := r.ShortClip(ctx, 1, clipped, 7); !errors.Is(err, media.ErrNotFound) {
 		t.Fatalf("missing clip err = %v", err)
 	}
 }

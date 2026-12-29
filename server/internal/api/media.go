@@ -82,7 +82,7 @@ func (h *mediaHandlers) list(w http.ResponseWriter, r *http.Request) error {
 		}
 		f.After = c
 	}
-	items, err := h.repo.List(r.Context(), f)
+	items, err := h.repo.List(r.Context(), userID(r), f)
 	if errors.Is(err, media.ErrNotFound) {
 		return validation("after is not a valid cursor")
 	}
@@ -103,7 +103,7 @@ func (h *mediaHandlers) list(w http.ResponseWriter, r *http.Request) error {
 
 func (h *mediaHandlers) get(w http.ResponseWriter, r *http.Request) error {
 	id := r.PathValue("id")
-	m, err := h.repo.Get(r.Context(), id)
+	m, err := h.repo.Get(r.Context(), userID(r), id)
 	if err != nil {
 		return err
 	}

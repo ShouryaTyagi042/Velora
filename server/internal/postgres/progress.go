@@ -127,14 +127,15 @@ func (r *ProgressRepo) ForMedia(ctx context.Context, userID int64, mediaIDs []st
 
 func (r *ProgressRepo) Continue(ctx context.Context, userID int64, kind media.Kind, limit int) ([]progress.Progress, error) {
 	// One table per kind so the partial (user_id, updated_at desc) index serves the
-	// "where not completed order by updated_at desc limit n" directly. Missing media drop out.
+	// "where not completed order by updated_at desc limit n" directly. Missing media, and media
+	// that is no longer the user's, drop out.
 	q := `select w.media_id, 'video', w.position_ms, w.duration_ms, null::int, null::int, w.completed, w.updated_at
-		from watch_progress w join media m on m.id = w.media_id and m.missing_since is null
+		from watch_progress w join media m on m.id = w.media_id and m.owner_id = w.user_id and m.missing_since is null
 		where w.user_id = $1 and not w.completed
 		order by w.updated_at desc limit $2`
 	if kind == media.KindComic {
 		q = `select rp.media_id, 'comic', null::bigint, null::bigint, rp.page, rp.page_count, rp.completed, rp.updated_at
-		from reading_progress rp join media m on m.id = rp.media_id and m.missing_since is null
+		from reading_progress rp join media m on m.id = rp.media_id and m.owner_id = rp.user_id and m.missing_since is null
 		where rp.user_id = $1 and not rp.completed
 		order by rp.updated_at desc limit $2`
 	}

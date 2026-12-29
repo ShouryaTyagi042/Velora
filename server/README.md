@@ -110,8 +110,9 @@ What this telemetry **can't** tell you:
 Failure drills, before and after: `deploy/drills.md`. Rate limits per user (or per IP without a
 session) in three tiers — media 1200/min, API 300/min, anonymous 60/min, plus login 10/min —
 answer `429` with `Retry-After`. Every response carries `nosniff`, `no-referrer`,
-`X-Frame-Options: DENY` and `CSP default-src 'none'`. A scan that finds neither `movies/` nor
-`comics/` (an unmounted drive) changes nothing. Cleanup runs at startup and hourly.
+`X-Frame-Options: DENY` and `CSP default-src 'none'`. A scan in which no account folder has
+`movies/` or `comics/` (an unmounted drive) changes nothing; nor does an account folder that
+lost both. Cleanup runs at startup and hourly.
 
 ### Input bounds
 
@@ -140,17 +141,34 @@ A scan is one transaction: upsert every item, re-sync folder actor links, mark u
 missing (never deleted). `make test-int` runs the shared repository contract against Postgres
 as well as the in-memory store.
 
-## Library layout (ADR 013)
+## Library layout (ADR 013, ADR 016)
+
+Each account has its own folder under the root, named after its username (matched ignoring
+case, so the account `shourya` reads `Shourya/`). A user sees only the media in their folder.
 
 ```text
 $VELORA_MEDIA_DIR/
-├── movies/<actor>/…/<title>.mp4|mkv|webm|mov|m4v   # first folder under movies/ = the actor
-├── movies/<title>.mp4                              # a video with no actor
-└── comics/<title>/<pages>.jpg|png|webp|gif         # one folder = one comic, pages in natural order
+└── <username>/
+    ├── movies/<actor>/…/<title>.mp4|mkv|webm|mov|m4v   # first folder under movies/ = the actor
+    ├── movies/<title>.mp4                              # a video with no actor
+    └── comics/<title>/<pages>.jpg|png|webp|gif         # one folder = one comic, pages in natural order
 ```
 
-Hidden files are ignored; anything else at the root, empty comic folders and folders inside a
-comic are reported as scan warnings. Ids are a hash of the path, so a rename is a new item.
+Add a user with `velora-admin create-user <name>`, then `mkdir "$VELORA_MEDIA_DIR/<name>"` and
+put their `movies/` and `comics/` in it. Hidden files are ignored. A folder with no matching
+account, loose files at the root, the old root-level `movies/`/`comics/`, empty comic folders
+and folders inside a comic are reported as scan warnings. Ids are a hash of the path from the
+root, so a rename (of a file or of the account folder) is a new item.
+
+Each account is synced on its own: an account folder without `movies/` or `comics/` is left as
+it was, and one user's scan never touches another's items. `POST /api/scan` rescans only the
+caller's folder, as a job only they can see; `GET /api/jobs` lists system jobs plus the
+caller's own. Another user's media id answers `404`, exactly like an id that doesn't exist.
+
+Moving from the single-library layout: migration 0012 drops the old rows (they have no owner;
+progress and manual actors on them are lost), then
+`mkdir "$VELORA_MEDIA_DIR/<username>" && mv "$VELORA_MEDIA_DIR"/{movies,comics} "$VELORA_MEDIA_DIR/<username>/"`
+and rescan.
 
 ## Reaching it from the phone
 

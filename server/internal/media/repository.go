@@ -39,24 +39,28 @@ func CursorAfter(m Media) Cursor {
 
 // Repository is declared here, by its consumers, not by its implementations.
 // Any type with these methods satisfies it; there is no "implements".
+//
+// Every method is scoped to one owner (a user id, ADR 016): another user's items don't exist
+// as far as the caller can tell (ErrNotFound, never a "forbidden" that confirms the id).
 // Items marked missing (not seen by the latest scan) are invisible to every method.
 type Repository interface {
-	// List returns the matching items, sorted by title.
-	List(ctx context.Context, f ListFilter) ([]Media, error)
-	// Get returns the item with the given id, or an error wrapping ErrNotFound.
-	Get(ctx context.Context, id string) (Media, error)
+	// List returns the owner's matching items, sorted by title.
+	List(ctx context.Context, owner int64, f ListFilter) ([]Media, error)
+	// Get returns the owner's item with the given id, or an error wrapping ErrNotFound.
+	Get(ctx context.Context, owner int64, id string) (Media, error)
 
-	// ListActors returns every actor with at least one visible video, by name.
-	ListActors(ctx context.Context) ([]ActorCount, error)
+	// ListActors returns every actor with at least one of the owner's visible videos, by name.
+	ListActors(ctx context.Context, owner int64) ([]ActorCount, error)
 	// AddActor links a manual actor to a video. Idempotent. ErrNotFound, ErrNotVideo.
-	AddActor(ctx context.Context, mediaID, name string) (Media, error)
+	AddActor(ctx context.Context, owner int64, mediaID, name string) (Media, error)
 	// RemoveActor unlinks a manual actor. ErrNotFound (no item or no link), ErrFolderActor.
-	RemoveActor(ctx context.Context, mediaID, name string) error
+	RemoveActor(ctx context.Context, owner int64, mediaID, name string) error
 }
 
-// Syncer is what a scan writes to. Sync upserts every found item (keyed on Fingerprint),
-// re-syncs only folder actor links (manual links are the user's), and marks items not
-// seen since seenAt as missing — never deleting them (ADR 004).
+// Syncer is what a scan writes to, one owner at a time. Sync upserts every found item (keyed
+// on Fingerprint) as the owner's, re-syncs only folder actor links (manual links are the
+// user's), and marks the owner's items not seen since seenAt as missing — never deleting them
+// (ADR 004). Other owners' items are untouched.
 type Syncer interface {
-	Sync(ctx context.Context, found []Media, seenAt time.Time) (SyncStats, error)
+	Sync(ctx context.Context, owner int64, found []Media, seenAt time.Time) (SyncStats, error)
 }

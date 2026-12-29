@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"syscall"
 
+	"github.com/ShouryaTyagi042/Velora/server/internal/library"
 	"github.com/ShouryaTyagi042/Velora/server/internal/media"
 )
 
@@ -50,6 +51,9 @@ func toAPIError(err error) *Error {
 	case errors.Is(err, media.ErrFolderActor):
 		return &Error{Status: http.StatusConflict, Code: "conflict",
 			Message: "this actor comes from the folder name; rename or move the folder instead", Err: err}
+	case errors.Is(err, library.ErrNoFolder):
+		return &Error{Status: http.StatusNotFound, Code: "not_found",
+			Message: "your account has no media folder yet: add movies/ or comics/ under your folder in the library", Err: err}
 	case unavailable(err):
 		return &Error{Status: http.StatusServiceUnavailable, Code: "unavailable",
 			Message: "the database is unreachable; try again shortly", Err: err}

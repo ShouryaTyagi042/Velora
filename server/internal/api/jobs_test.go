@@ -13,7 +13,7 @@ import (
 
 type slowScanner struct{ release chan struct{} }
 
-func (s slowScanner) Scan(ctx context.Context) (library.Report, error) {
+func (s slowScanner) ScanUser(ctx context.Context, _ int64) (library.Report, error) {
 	select {
 	case <-s.release:
 		return library.Report{Found: 3}, nil

@@ -14,7 +14,7 @@ import (
 
 type fakeShorts struct{ items []shorts.FeedItem }
 
-func (f fakeShorts) ShortsFeed(_ context.Context, _ string, after *shorts.FeedCursor, limit int) ([]shorts.FeedItem, error) {
+func (f fakeShorts) ShortsFeed(_ context.Context, _ int64, _ string, after *shorts.FeedCursor, limit int) ([]shorts.FeedItem, error) {
 	start := 0
 	if after != nil {
 		for i, it := range f.items {
@@ -27,7 +27,7 @@ func (f fakeShorts) ShortsFeed(_ context.Context, _ string, after *shorts.FeedCu
 	return f.items[start:end], nil
 }
 
-func (f fakeShorts) ShortClip(context.Context, string, int) (string, string, error) {
+func (f fakeShorts) ShortClip(context.Context, int64, string, int) (string, string, error) {
 	return "", "", media.ErrNotFound
 }
 

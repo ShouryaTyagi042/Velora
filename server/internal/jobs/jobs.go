@@ -27,6 +27,7 @@ const (
 type Job struct {
 	ID        string
 	Kind      string
+	Owner     int64 // the user it runs for; 0 = the system (extraction, cleanup, scheduled scans)
 	StartedAt time.Time
 
 	done, total atomic.Int64
@@ -71,12 +72,17 @@ type Snapshot struct {
 	FinishedAt *time.Time `json:"finishedAt,omitempty"`
 	Error      string     `json:"error,omitempty"`
 	Result     any        `json:"result,omitempty"`
+	Owner      int64      `json:"-"`
 }
+
+// VisibleTo reports whether user may see the job: system jobs are everyone's, a user's job is
+// theirs alone (a scan result names their files).
+func (s Snapshot) VisibleTo(user int64) bool { return s.Owner == 0 || s.Owner == user }
 
 func (j *Job) Snapshot() Snapshot {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	s := Snapshot{ID: j.ID, Kind: j.Kind, Status: j.status, Done: j.done.Load(), Total: j.total.Load(),
+	s := Snapshot{ID: j.ID, Kind: j.Kind, Owner: j.Owner, Status: j.status, Done: j.done.Load(), Total: j.total.Load(),
 		StartedAt: j.StartedAt, Error: j.err, Result: j.result}
 	if !j.finished.IsZero() {
 		f := j.finished
@@ -107,9 +113,9 @@ func New(ctx context.Context) *Registry {
 	return &Registry{ctx: ctx, keep: 50}
 }
 
-func (r *Registry) newJob(kind string) *Job {
+func (r *Registry) newJob(owner int64, kind string) *Job {
 	r.seq++
-	j := &Job{ID: fmt.Sprintf("%s-%d", kind, r.seq), Kind: kind, StartedAt: time.Now().UTC(), status: Running}
+	j := &Job{ID: fmt.Sprintf("%s-%d", kind, r.seq), Kind: kind, Owner: owner, StartedAt: time.Now().UTC(), status: Running}
 	r.jobs = append(r.jobs, j)
 	if len(r.jobs) > r.keep {
 		// Drop the oldest finished jobs; running ones are never forgotten.
@@ -131,20 +137,25 @@ func (r *Registry) newJob(kind string) *Job {
 func (r *Registry) Track(kind string) *Job {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.newJob(kind)
+	return r.newJob(0, kind)
 }
 
-// StartOnce runs fn in a goroutine as a job of this kind — unless one is already running, in
-// which case it returns that one (two scans at once would only race each other).
+// StartOnce runs fn in a goroutine as a system job of this kind — unless one is already
+// running, in which case it returns that one (two scans at once would only race each other).
 func (r *Registry) StartOnce(kind string, fn func(ctx context.Context, j *Job) (any, error)) (job *Job, started bool) {
+	return r.StartOnceFor(0, kind, fn)
+}
+
+// StartOnceFor is StartOnce for one user's job: at most one of each kind runs per owner.
+func (r *Registry) StartOnceFor(owner int64, kind string, fn func(ctx context.Context, j *Job) (any, error)) (job *Job, started bool) {
 	r.mu.Lock()
 	for _, j := range slices.Backward(r.jobs) {
-		if j.Kind == kind && j.running() {
+		if j.Kind == kind && j.Owner == owner && j.running() {
 			r.mu.Unlock()
 			return j, false
 		}
 	}
-	j := r.newJob(kind)
+	j := r.newJob(owner, kind)
 	r.wg.Add(1)
 	r.mu.Unlock()
 

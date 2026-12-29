@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/http/pprof"
@@ -136,7 +137,9 @@ func run() error {
 		loops.Go(func() { ext.Run(jobsCtx) })
 	}
 
-	lib := &library.Library{FS: root.FS(), Store: repo}
+	authRepo := postgres.NewAuthRepo(db)
+	// One folder per account under the media dir: <dir>/<username>/movies|comics (ADR 016).
+	lib := &library.Library{FS: root.FS(), Store: repo, Users: authRepo}
 	if ext != nil {
 		lib.OnScanned = ext.Wake
 	}
@@ -149,7 +152,6 @@ func run() error {
 	}
 
 	// Cleanup: at startup nothing is generating yet, so every leftover temp file is from a crash.
-	authRepo := postgres.NewAuthRepo(db)
 	cleanStore := cleanupStore{repo, authRepo}
 	if _, err := cleanup.Run(ctx, cacheDir, cleanStore, time.Now(), time.Hour, 0, 30*24*time.Hour); err != nil {
 		slog.Warn("startup cleanup", "err", err)
@@ -178,7 +180,11 @@ func run() error {
 				case <-jobsCtx.Done():
 					return
 				case <-t.C:
-					registry.StartOnce("scan", func(ctx context.Context, j *jobs.Job) (any, error) { return lib.Scan(ctx) })
+					registry.StartOnce("scan", func(ctx context.Context, j *jobs.Job) (any, error) {
+						// A system job every user can see: counts only, the warnings name files.
+						rep, err := lib.Scan(ctx)
+						return rep.Summary(), err
+					})
 				}
 			}
 		})
@@ -197,7 +203,7 @@ func run() error {
 	})
 	health := []api.Check{
 		{Name: "database", Run: func(ctx context.Context) error { return db.PingContext(ctx) }},
-		{Name: "library", Run: func(context.Context) error { return libraryMounted(mediaDir) }},
+		{Name: "library", Run: func(context.Context) error { return libraryMounted(root.FS()) }},
 		{Name: "disk", Run: func(context.Context) error {
 			free, err := metrics.DiskFree(cacheDir)
 			if err != nil {
@@ -264,13 +270,11 @@ func run() error {
 }
 
 // libraryMounted is the readiness view of the unmounted-drive guard.
-func libraryMounted(dir string) error {
-	for _, sub := range []string{"movies", "comics"} {
-		if fi, err := os.Stat(filepath.Join(dir, sub)); err == nil && fi.IsDir() {
-			return nil
-		}
+func libraryMounted(fsys fs.FS) error {
+	if library.Mounted(fsys) {
+		return nil
 	}
-	return errors.New("no movies/ or comics/ under the media dir: is the drive mounted?")
+	return errors.New("no <username>/movies or <username>/comics under the media dir: is the drive mounted?")
 }
 
 // cleanupStore joins the two repositories cleanup needs.

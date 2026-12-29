@@ -21,7 +21,7 @@ type pendingBody struct {
 // thumbnail serves a video's extracted JPEG, or a comic's first page. A video whose
 // extraction hasn't run yet gets 202 + Retry-After: the client shows a placeholder.
 func (h *thumbHandlers) thumbnail(w http.ResponseWriter, r *http.Request) error {
-	m, err := h.repo.Get(r.Context(), r.PathValue("id"))
+	m, err := h.repo.Get(r.Context(), userID(r), r.PathValue("id"))
 	if err != nil {
 		return err
 	}

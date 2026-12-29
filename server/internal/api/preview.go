@@ -11,7 +11,7 @@ import (
 // preview serves the long-press montage. 404 until it has been generated: the app only asks
 // when the media says hasPreview, and otherwise simply doesn't preview.
 func (h *thumbHandlers) preview(w http.ResponseWriter, r *http.Request) error {
-	m, err := h.repo.Get(r.Context(), r.PathValue("id"))
+	m, err := h.repo.Get(r.Context(), userID(r), r.PathValue("id"))
 	if err != nil {
 		return err
 	}

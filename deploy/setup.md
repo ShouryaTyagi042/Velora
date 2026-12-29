@@ -42,8 +42,9 @@ sudo -u postgres createdb -O velora velora
 sudo -u postgres psql -d velora -c 'create extension if not exists pg_trgm'   # migration 0008 needs it
 ```
 
-Put the library in `/srv/velora/media` (`movies/<actor>/…`, `comics/<title>/…`), readable by
-`velora`: `sudo chmod -R o+rX /srv/velora/media`.
+Put the library in `/srv/velora/media`, one folder per account named after its username
+(`/srv/velora/media/<username>/movies/<actor>/…`, `/srv/velora/media/<username>/comics/<title>/…`),
+readable by `velora`: `sudo chmod -R o+rX /srv/velora/media`. A user sees only their own folder.
 
 ## 4. Config, units, Caddy
 

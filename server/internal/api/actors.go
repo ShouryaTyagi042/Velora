@@ -17,7 +17,7 @@ type actorList struct {
 }
 
 func (h *actorHandlers) list(w http.ResponseWriter, r *http.Request) error {
-	items, err := h.repo.ListActors(r.Context())
+	items, err := h.repo.ListActors(r.Context(), userID(r))
 	if err != nil {
 		return err
 	}
@@ -50,7 +50,7 @@ func (h *actorHandlers) add(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	m, err := h.repo.AddActor(r.Context(), r.PathValue("id"), name)
+	m, err := h.repo.AddActor(r.Context(), userID(r), r.PathValue("id"), name)
 	if err != nil {
 		return err
 	}
@@ -63,7 +63,7 @@ func (h *actorHandlers) remove(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if err := h.repo.RemoveActor(r.Context(), r.PathValue("id"), name); err != nil {
+	if err := h.repo.RemoveActor(r.Context(), userID(r), r.PathValue("id"), name); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)

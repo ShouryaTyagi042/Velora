@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 
 import { listActors, type Media, type MediaKind } from '@/api/media';
+import { useMediaFolder } from '@/auth/useMediaFolder';
 import { haptic } from '@/haptics';
 import { useAsync } from '@/hooks/useAsync';
 import { usePagedList } from '@/hooks/usePagedList';
@@ -85,6 +86,7 @@ export function LibraryScreen(props: { kind: MediaKind; title: string }) {
 
 function Library({ kind, title }: { kind: MediaKind; title: string }) {
   const preview = usePreview();
+  const folder = useMediaFolder();
   const { actor } = useLocalSearchParams<{ actor?: string }>();
   const { width } = useWindowDimensions();
   const cardWidth = (width - space.lg * 2 - space.md * (COLUMNS - 1)) / COLUMNS;
@@ -136,8 +138,8 @@ function Library({ kind, title }: { kind: MediaKind; title: string }) {
               title={`No ${title.toLowerCase()} yet`}
               detail={
                 kind === 'video'
-                  ? 'Put films in movies/<actor>/ on the server, then pull down here to refresh.'
-                  : 'Put each comic in its own folder of page images under comics/, then pull to refresh.'
+                  ? `Put films in ${folder}movies/<actor>/ in the server's library, then pull down here to refresh.`
+                  : `Put each comic in its own folder of page images under ${folder}comics/, then pull to refresh.`
               }
             />
           )

@@ -48,7 +48,7 @@ const actorsJSON = `coalesce((
 
 // selectMedia selects the columns scanMedia reads, then any extra ones (scanned by its extra args).
 func selectMedia(extra string) string {
-	return `select m.id, m.fingerprint, m.kind, m.title, m.rel_path, m.mime_type, m.size_bytes,
+	return `select m.id, m.owner_id, m.fingerprint, m.kind, m.title, m.rel_path, m.mime_type, m.size_bytes,
 	m.mod_time, m.added_at, cm.page_count, ` + actorsJSON + `,
 	vm.extracted_at is not null, vm.duration_ms, vm.width, vm.height, vm.codec, vm.fps, vm.thumbnail_path,
 	case when vm.preview_source_mod_time = m.mod_time then vm.preview_path end,
@@ -76,7 +76,7 @@ func scanMedia(row scanner, extra ...any) (media.Media, error) {
 		preview    sql.NullString
 		unreadable bool
 	)
-	dest := append([]any{&id, &m.Fingerprint, &m.Kind, &m.Title, &m.RelPath, &m.MimeType, &m.SizeBytes,
+	dest := append([]any{&id, &m.OwnerID, &m.Fingerprint, &m.Kind, &m.Title, &m.RelPath, &m.MimeType, &m.SizeBytes,
 		&m.ModTime, &m.AddedAt, &pageCount, &actors,
 		&extracted, &durationMs, &width, &height, &codec, &fps, &thumb, &preview, &unreadable}, extra...)
 	if err := row.Scan(dest...); err != nil {
@@ -102,14 +102,14 @@ func scanMedia(row scanner, extra ...any) (media.Media, error) {
 	return m, nil
 }
 
-func (r *MediaRepo) List(ctx context.Context, f media.ListFilter) ([]media.Media, error) {
-	args := []any{string(f.Kind), f.Actor, likeEscape(f.Query)}
-	where := `where m.missing_since is null
-		  and ($1::text = '' or m.kind = $1)
-		  and ($2::text = '' or exists (
+func (r *MediaRepo) List(ctx context.Context, owner int64, f media.ListFilter) ([]media.Media, error) {
+	args := []any{owner, string(f.Kind), f.Actor, likeEscape(f.Query)}
+	where := `where m.owner_id = $1 and m.missing_since is null
+		  and ($2::text = '' or m.kind = $2)
+		  and ($3::text = '' or exists (
 		      select 1 from media_actors ma join actors a on a.id = ma.actor_id
-		      where ma.media_id = m.id and a.name = $2))
-		  and ($3::text = '' or m.title ilike '%' || $3 || '%' escape '\')`
+		      where ma.media_id = m.id and a.name = $3))
+		  and ($4::text = '' or m.title ilike '%' || $4 || '%' escape '\')`
 	order := ` order by lower(m.title), m.id`
 	if f.Sort == media.SortRecent {
 		order = ` order by m.added_at desc, m.id desc`
@@ -122,10 +122,10 @@ func (r *MediaRepo) List(ctx context.Context, f media.ListFilter) ([]media.Media
 		// Row comparisons match the order by column for column, so the index serves the seek.
 		if f.Sort == media.SortRecent {
 			args = append(args, f.After.AddedAt, id)
-			where += ` and (m.added_at, m.id) < ($4, $5)`
+			where += ` and (m.added_at, m.id) < ($5, $6)`
 		} else {
 			args = append(args, f.After.Title, id)
-			where += ` and (lower(m.title), m.id) > (lower($4), $5)`
+			where += ` and (lower(m.title), m.id) > (lower($5), $6)`
 		}
 	}
 	limit := ""
@@ -149,14 +149,14 @@ func (r *MediaRepo) List(ctx context.Context, f media.ListFilter) ([]media.Media
 	return out, rows.Err() // an error mid-stream would otherwise look like a short list
 }
 
-func (r *MediaRepo) Get(ctx context.Context, id string) (media.Media, error) {
+func (r *MediaRepo) Get(ctx context.Context, owner int64, id string) (media.Media, error) {
 	n, err := parseID(id)
 	if err != nil {
 		return media.Media{}, err
 	}
 	var pages []string
 	m, err := scanMedia(r.db.QueryRowContext(ctx, selectMedia(", cm.pages")+`
-		where m.id = $1 and m.missing_since is null`, n), r.types.SQLScanner(&pages))
+		where m.id = $1 and m.owner_id = $2 and m.missing_since is null`, n, owner), r.types.SQLScanner(&pages))
 	if errors.Is(err, sql.ErrNoRows) {
 		return media.Media{}, fmt.Errorf("media %s: %w", id, media.ErrNotFound)
 	}
@@ -169,17 +169,17 @@ func (r *MediaRepo) Get(ctx context.Context, id string) (media.Media, error) {
 	return m, nil
 }
 
-// Sync is the whole scan write in one transaction: either the database reflects this scan
+// Sync is one owner's scan write in one transaction: either the database reflects this scan
 // or the previous one, never half of each (and a crash mid-scan leaves nothing to clean up).
-func (r *MediaRepo) Sync(ctx context.Context, found []media.Media, seenAt time.Time) (media.SyncStats, error) {
+func (r *MediaRepo) Sync(ctx context.Context, owner int64, found []media.Media, seenAt time.Time) (media.SyncStats, error) {
 	var st media.SyncStats
 	seenAt = seenAt.UTC().Truncate(time.Microsecond) // Postgres precision; compared below
 	err := inTx(ctx, r.db, func(tx *sql.Tx) error {
 		upsert, err := tx.PrepareContext(ctx, `
-			insert into media (fingerprint, kind, title, rel_path, mime_type, size_bytes, mod_time, added_at, last_seen_at)
-			values ($1, $2, $3, $4, $5, $6, $7, $8, $8)
+			insert into media (owner_id, fingerprint, kind, title, rel_path, mime_type, size_bytes, mod_time, added_at, last_seen_at)
+			values ($9, $1, $2, $3, $4, $5, $6, $7, $8, $8)
 			on conflict (fingerprint) do update set
-				kind = excluded.kind, title = excluded.title, rel_path = excluded.rel_path,
+				owner_id = excluded.owner_id, kind = excluded.kind, title = excluded.title, rel_path = excluded.rel_path,
 				mime_type = excluded.mime_type, size_bytes = excluded.size_bytes, mod_time = excluded.mod_time,
 				last_seen_at = excluded.last_seen_at, missing_since = null
 			returning id`)
@@ -194,7 +194,7 @@ func (r *MediaRepo) Sync(ctx context.Context, found []media.Media, seenAt time.T
 			}
 			var id int64
 			if err := upsert.QueryRowContext(ctx, m.Fingerprint, m.Kind, m.Title, m.RelPath, m.MimeType,
-				m.SizeBytes, m.ModTime, seenAt).Scan(&id); err != nil {
+				m.SizeBytes, m.ModTime, seenAt, owner).Scan(&id); err != nil {
 				return fmt.Errorf("upsert %q: %w", m.RelPath, err)
 			}
 			switch m.Kind {
@@ -212,7 +212,7 @@ func (r *MediaRepo) Sync(ctx context.Context, found []media.Media, seenAt time.T
 		}
 
 		res, err := tx.ExecContext(ctx, `update media set missing_since = $1
-			where last_seen_at < $1 and missing_since is null`, seenAt)
+			where owner_id = $2 and last_seen_at < $1 and missing_since is null`, seenAt, owner)
 		if err != nil {
 			return err
 		}
@@ -276,14 +276,15 @@ func syncFolderActor(ctx context.Context, tx *sql.Tx, mediaID int64, name string
 	return err
 }
 
-func (r *MediaRepo) ListActors(ctx context.Context) ([]media.ActorCount, error) {
+func (r *MediaRepo) ListActors(ctx context.Context, owner int64) ([]media.ActorCount, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		select a.name, count(*)
 		from actors a
 		join media_actors ma on ma.actor_id = a.id
 		join media m on m.id = ma.media_id and m.missing_since is null
+		where m.owner_id = $1
 		group by a.name
-		order by a.name`)
+		order by a.name`, owner)
 	if err != nil {
 		return nil, err
 	}
@@ -299,23 +300,24 @@ func (r *MediaRepo) ListActors(ctx context.Context) ([]media.ActorCount, error) 
 	return out, rows.Err()
 }
 
-// lockVisible locks the media row for the rest of the transaction and returns its kind.
-func lockVisible(ctx context.Context, tx *sql.Tx, id int64) (media.Kind, error) {
+// lockVisible locks the owner's media row for the rest of the transaction and returns its kind.
+func lockVisible(ctx context.Context, tx *sql.Tx, owner, id int64) (media.Kind, error) {
 	var kind media.Kind
-	err := tx.QueryRowContext(ctx, `select kind from media where id = $1 and missing_since is null for update`, id).Scan(&kind)
+	err := tx.QueryRowContext(ctx, `select kind from media where id = $1 and owner_id = $2 and missing_since is null for update`,
+		id, owner).Scan(&kind)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", fmt.Errorf("media %d: %w", id, media.ErrNotFound)
 	}
 	return kind, err
 }
 
-func (r *MediaRepo) AddActor(ctx context.Context, mediaID, name string) (media.Media, error) {
+func (r *MediaRepo) AddActor(ctx context.Context, owner int64, mediaID, name string) (media.Media, error) {
 	id, err := parseID(mediaID)
 	if err != nil {
 		return media.Media{}, err
 	}
 	err = inTx(ctx, r.db, func(tx *sql.Tx) error {
-		kind, err := lockVisible(ctx, tx, id)
+		kind, err := lockVisible(ctx, tx, owner, id)
 		if err != nil {
 			return err
 		}
@@ -334,16 +336,16 @@ func (r *MediaRepo) AddActor(ctx context.Context, mediaID, name string) (media.M
 	if err != nil {
 		return media.Media{}, err
 	}
-	return r.Get(ctx, mediaID)
+	return r.Get(ctx, owner, mediaID)
 }
 
-func (r *MediaRepo) RemoveActor(ctx context.Context, mediaID, name string) error {
+func (r *MediaRepo) RemoveActor(ctx context.Context, owner int64, mediaID, name string) error {
 	id, err := parseID(mediaID)
 	if err != nil {
 		return err
 	}
 	return inTx(ctx, r.db, func(tx *sql.Tx) error {
-		if _, err := lockVisible(ctx, tx, id); err != nil {
+		if _, err := lockVisible(ctx, tx, owner, id); err != nil {
 			return err
 		}
 		var (

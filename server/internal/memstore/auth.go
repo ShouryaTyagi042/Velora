@@ -1,7 +1,9 @@
 package memstore
 
 import (
+	"cmp"
 	"context"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -109,4 +111,16 @@ func (a *Auth) DeleteUserSessions(ctx context.Context, userID int64) error {
 		}
 	}
 	return nil
+}
+
+// ListUsers returns every account, by id.
+func (a *Auth) ListUsers(ctx context.Context) ([]auth.User, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	out := make([]auth.User, 0, len(a.users))
+	for _, u := range a.users {
+		out = append(out, u)
+	}
+	slices.SortFunc(out, func(x, y auth.User) int { return cmp.Compare(x.ID, y.ID) })
+	return out, nil
 }
