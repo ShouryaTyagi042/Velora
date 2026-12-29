@@ -50,6 +50,8 @@ say what to do.
 - Scheduled whole-library scans report counts only in their job result; the warnings (which
   name every user's files) go to the server log.
 - `bench/seed.sql` seeds two accounts with 100k items each; `listbench` lists as one of them.
+- `mobile/package.json` declares `packageManager: yarn@1.22.22`. The app still installs with npm
+  (`package-lock.json`, `npm ci` in CI); with Corepack enabled, npm commands would refuse to run.
 
 ### Fixed
 
