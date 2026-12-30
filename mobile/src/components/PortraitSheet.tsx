@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 
-import { clearPortrait, setPortrait, type Actor } from '@/api/media';
+import { clearFace, clearPortrait, setPortrait, type Actor } from '@/api/media';
 import { haptic } from '@/haptics';
 import { usePagedList } from '@/hooks/usePagedList';
 import { palette, radius, scrim, space, useColors } from '@/theme/theme';
@@ -76,16 +76,27 @@ export function PortraitSheet({ actor, onChange, onClose }: Props) {
       />
     );
   return (
-    <Sheet title={`Picture of ${actor.name}`} onClose={onClose} tall>
-      <Text muted>Choose the video that stands for them. Its clips play on their page.</Text>
+    <Sheet title={`Video for ${actor.name}`} onClose={onClose} tall>
+      <Text muted>
+        Its clips play at the top of their page, and its thumbnail is their picture. For a better picture, pause a video
+        and press Set as face.
+      </Text>
       {!!error && (
         <Text variant="meta" color={c.danger} accessibilityRole="alert">
           {error}
         </Text>
       )}
+      {!!actor.faceVersion && (
+        <Button
+          title="Stop using the chosen frame"
+          variant="secondary"
+          onPress={() => void choose(() => clearFace(actor.name))}
+          disabled={busy}
+        />
+      )}
       {actor.portraitChosen && (
         <Button
-          title="Choose automatically"
+          title="Choose the video automatically"
           variant="secondary"
           onPress={() => void choose(() => clearPortrait(actor.name))}
           disabled={busy}

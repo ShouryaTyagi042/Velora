@@ -303,6 +303,7 @@ function MoreToWatch({ m }: { m: Media }) {
 /** For whoever looks after the server. */
 function FileSheet({ m, onClose }: { m: Media; onClose: () => void }) {
   const rows = [
+    ['Title', m.title],
     ['Added', new Date(m.addedAt).toLocaleDateString(undefined, { dateStyle: 'medium' })],
     ['Size', formatBytes(m.sizeBytes)],
     ['Length', m.video && m.video.durationMs > 0 ? formatTime(m.video.durationMs / 1000) : ''],
@@ -315,7 +316,7 @@ function FileSheet({ m, onClose }: { m: Media; onClose: () => void }) {
       {rows.map(([k, v]) => (
         <View key={k} style={styles.fact}>
           <Text muted>{k}</Text>
-          <Text>{v}</Text>
+          <Text style={styles.value}>{v}</Text>
         </View>
       ))}
       <Button title="Close" variant="secondary" onPress={onClose} />
@@ -353,7 +354,7 @@ function Film({ m, resume }: Data) {
       <View style={[styles.shade, { backgroundImage: wide ? scrim.up : fadeInto(page.bg, 15) }]} pointerEvents="none" />
       <View style={[styles.words, wide && styles.wordsWide]} pointerEvents="box-none">
         <View style={styles.title} pointerEvents="none">
-          <Text variant="display" color={c.text} accessibilityRole="header" numberOfLines={4}>
+          <Text variant="display" color={c.text} accessibilityRole="header" numberOfLines={2}>
             {m.title}
           </Text>
           <MetaRow
@@ -540,6 +541,7 @@ const styles = StyleSheet.create({
   people: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.md, rowGap: space.md },
   edit: { paddingHorizontal: 0 },
   tools: { flexDirection: 'row', justifyContent: 'space-between', maxWidth: maxWidth.form },
+  value: { flexShrink: 1, textAlign: 'right' },
   fact: { flexDirection: 'row', justifyContent: 'space-between', gap: space.lg },
   binned: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.xl, gap: space.md },
   binnedActions: { flexDirection: 'row', gap: space.sm, width: '100%', maxWidth: maxWidth.form },

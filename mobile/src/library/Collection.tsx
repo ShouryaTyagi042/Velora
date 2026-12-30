@@ -13,9 +13,14 @@ import { useRefetchOnReturn } from '@/hooks/useRefetchOnReturn';
 import { useSettings } from '@/settings/settings';
 import { space, useGutter } from '@/theme/theme';
 
+import { ByActor } from './ByActor';
 import { COMIC_SORTS, VIDEO_SORTS } from './sorts';
 
-const SAVED: SortOption<MediaSort> = { value: 'saved', label: 'Last saved' };
+/** `actor`: a row for each, newest saved first in it. */
+type Order = MediaSort | 'actor';
+
+const SAVED: SortOption<Order> = { value: 'saved', label: 'Last saved' };
+const ACTOR: SortOption<Order> = { value: 'actor', label: 'By actor' };
 
 type Props = {
   /** What it holds. */
@@ -30,17 +35,69 @@ type Props = {
 export function Collection({ of, empty, bottomInset, rail }: Props) {
   const gutter = useGutter();
   const { videoLayout, setVideoLayout, comicLayout, setComicLayout } = useSettings();
-  const [sort, setSort] = useState<MediaSort>(of.list ? 'saved' : 'recent');
+  const [sort, setSort] = useState<Order>(of.list ? 'saved' : 'recent');
   const [picked, setPicked] = useState<MediaKind>('video');
-  const videos = usePagedList({ ...of, kind: 'video', sort });
-  const comics = usePagedList({ ...of, kind: 'comic', sort: sort === 'duration' ? 'recent' : sort });
+  const grouped = sort === 'actor';
+  const videos = usePagedList({
+    ...of,
+    kind: 'video',
+    sort: grouped ? 'saved' : sort,
+    limit: grouped ? 200 : undefined, // all of them are needed: fewer round trips
+  });
+  // Comics have no length and nobody in them.
+  const comicSort = sort === 'duration' || grouped ? (of.list ? 'saved' : 'recent') : sort;
+  const comics = usePagedList({ ...of, kind: 'comic', sort: comicSort });
   useRefetchOnReturn(videos.refetch);
   useRefetchOnReturn(comics.refetch);
 
   const both = !!videos.total && !!comics.total;
   const kind = both ? picked : comics.total ? 'comic' : 'video';
   const list = kind === 'video' ? videos : comics;
-  const sorts = [...(of.list ? [SAVED] : []), ...(kind === 'video' ? VIDEO_SORTS : COMIC_SORTS)];
+  const video = kind === 'video';
+  const sorts: SortOption<Order>[] = [
+    ...(of.list ? [SAVED] : []),
+    ...(of.list && video ? [ACTOR] : []),
+    ...(video ? VIDEO_SORTS : COMIC_SORTS),
+  ];
+  const byActor = grouped && video;
+  const refreshControl = (
+    <RefreshControl
+      refreshing={list.refreshing}
+      onRefresh={() => {
+        list.refresh();
+        (kind === 'video' ? comics : videos).refetch();
+      }}
+    />
+  );
+  const header = list.total ? (
+    <View style={[styles.bar, { paddingLeft: gutter, paddingRight: byActor ? gutter : gutter - space.md }]}>
+      {both ? (
+        <TextTabs
+          value={kind}
+          onChange={setPicked}
+          tabs={[
+            { value: 'video', label: `Videos ${videos.total}` },
+            { value: 'comic', label: `Comics ${comics.total}` },
+          ]}
+        />
+      ) : (
+        <Text variant="meta" muted>
+          {plural(list.total, kind)}
+        </Text>
+      )}
+      <View style={styles.end}>
+        <SortMenu value={video ? sort : comicSort} options={sorts} onChange={setSort} />
+        {!byActor && (
+          <LayoutMenu
+            value={kind === 'video' ? videoLayout : comicLayout}
+            onChange={kind === 'video' ? setVideoLayout : setComicLayout}
+          />
+        )}
+      </View>
+    </View>
+  ) : undefined;
+  if (byActor && videos.items?.length)
+    return <ByActor list={videos} header={header} refreshControl={refreshControl} bottomInset={bottomInset} />;
   return (
     <MediaGrid
       key={kind}
@@ -49,42 +106,8 @@ export function Collection({ of, empty, bottomInset, rail }: Props) {
       list={list}
       rail={rail}
       bottomInset={bottomInset}
-      refreshControl={
-        <RefreshControl
-          refreshing={list.refreshing}
-          onRefresh={() => {
-            list.refresh();
-            (kind === 'video' ? comics : videos).refetch();
-          }}
-        />
-      }
-      header={
-        list.total ? (
-          <View style={[styles.bar, { paddingLeft: gutter, paddingRight: gutter - space.md }]}>
-            {both ? (
-              <TextTabs
-                value={kind}
-                onChange={setPicked}
-                tabs={[
-                  { value: 'video', label: `Videos ${videos.total}` },
-                  { value: 'comic', label: `Comics ${comics.total}` },
-                ]}
-              />
-            ) : (
-              <Text variant="meta" muted>
-                {plural(list.total, kind)}
-              </Text>
-            )}
-            <View style={styles.end}>
-              <SortMenu value={sort} options={sorts} onChange={setSort} />
-              <LayoutMenu
-                value={kind === 'video' ? videoLayout : comicLayout}
-                onChange={kind === 'video' ? setVideoLayout : setComicLayout}
-              />
-            </View>
-          </View>
-        ) : undefined
-      }
+      refreshControl={refreshControl}
+      header={header}
       empty={empty}
     />
   );

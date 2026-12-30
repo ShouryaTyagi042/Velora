@@ -35,6 +35,7 @@ const icons = {
   later: { ios: 'bookmark', android: 'bookmark' },
   laterOn: { ios: 'bookmark.fill', android: 'bookmark_added' },
   tag: { ios: 'tag', android: 'sell' },
+  face: { ios: 'person.crop.square', android: 'account_box' },
   picture: { ios: 'photo', android: 'image' },
   sort: { ios: 'arrow.up.arrow.down', android: 'swap_vert' },
   show: { ios: 'eye', android: 'visibility' },

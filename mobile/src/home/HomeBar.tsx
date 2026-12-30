@@ -1,12 +1,14 @@
 import { router } from 'expo-router';
 import { useEffect } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useAuth } from '@/auth/AuthProvider';
 import { IconButton } from '@/components/IconButton';
+import { Text } from '@/components/Text';
 import { TextTabs } from '@/components/TextTabs';
-import { motion, palette, radius, scrim, space, useColors, useGutter, useReduceMotion } from '@/theme/theme';
+import { hitTarget, motion, palette, radius, scrim, space, useColors, useGutter, useReduceMotion } from '@/theme/theme';
 
 import { HOME_VIEWS, type HomeView } from './views';
 
@@ -34,6 +36,10 @@ export function HomeBar({ solid, view, onView, onRefresh }: Props) {
   const gutter = useGutter();
   const insets = useSafeAreaInsets();
   const reduce = useReduceMotion();
+  const { state } = useAuth();
+  const name = state.status === 'signedIn' ? state.user?.username : undefined;
+  const letter = name && [...name][0].toUpperCase();
+  const openSettings = () => router.push('/settings');
   const shown = useSharedValue(solid ? 1 : 0);
   useEffect(() => {
     shown.value = withTiming(solid ? 1 : 0, { duration: reduce ? 0 : motion.normal });
@@ -58,9 +64,24 @@ export function HomeBar({ solid, view, onView, onRefresh }: Props) {
           <IconButton icon="refresh" label="Refresh" onPress={onRefresh} color={tint} />
         </View>
       )}
-      <View style={round}>
-        <IconButton icon="settings" label="Settings" onPress={() => router.push('/settings')} color={tint} />
-      </View>
+      {letter ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Settings, signed in as ${name}`}
+          onPress={openSettings}
+          style={({ pressed }) => [styles.me, { opacity: pressed ? 0.6 : 1 }]}>
+          <View style={[styles.letter, { backgroundColor: c.accent }]}>
+            <Text variant="label" color={c.accentText} accessible={false}>
+              {letter}
+            </Text>
+          </View>
+        </Pressable>
+      ) : (
+        // Offline since the app started: nobody's name is known yet.
+        <View style={round}>
+          <IconButton icon="settings" label="Settings" onPress={openSettings} color={tint} />
+        </View>
+      )}
     </View>
   );
 }
@@ -69,4 +90,6 @@ const styles = StyleSheet.create({
   bar: { position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'center', gap: space.sm },
   tabs: { flex: 1, flexDirection: 'row' },
   button: { borderRadius: radius.pill },
+  me: { width: hitTarget, height: hitTarget, alignItems: 'flex-end', justifyContent: 'center' },
+  letter: { width: 32, height: 32, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
 });

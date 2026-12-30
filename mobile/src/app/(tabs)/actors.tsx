@@ -18,7 +18,6 @@ import { SortMenu, type SortOption } from '@/components/SortMenu';
 import { useActive } from '@/hooks/useActive';
 import { MAX_LIVE, useActorClips } from '@/hooks/useActorClips';
 import { useActors } from '@/hooks/useActors';
-import { useRefetchOnReturn } from '@/hooks/useRefetchOnReturn';
 import { byLetter, letterOf } from '@/library/letters';
 import { matching } from '@/library/match';
 import { useRescan } from '@/library/useRescan';
@@ -48,7 +47,6 @@ export default function Actors() {
   const tabInset = useTabInset();
   const { actors, state, refetch } = useActors();
   const { clips, refetch: refetchClips } = useActorClips();
-  useRefetchOnReturn(refetch);
   const rescan = useRescan(() => {
     refetch();
     refetchClips();

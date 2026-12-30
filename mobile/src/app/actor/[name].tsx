@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { getMedia, type Actor, type Media } from '@/api/media';
@@ -21,7 +21,7 @@ import { useAsync } from '@/hooks/useAsync';
 import { usePagedList } from '@/hooks/usePagedList';
 import { useRefetchOnReturn } from '@/hooks/useRefetchOnReturn';
 import { VIDEO_SORTS } from '@/library/sorts';
-import { close } from '@/nav';
+import { close, playVideo } from '@/nav';
 import { LiveScreen, useLive } from '@/live/Live';
 import { useSettings } from '@/settings/settings';
 import { fadeInto, hitTarget, palette, radius, scrim, space, useColors, useGutter, useWide } from '@/theme/theme';
@@ -63,22 +63,34 @@ function Hero({ actor, count, film }: HeroProps) {
       />
     </View>
   );
+  // Pressing it opens the video that is playing on it.
+  const id = actor.portrait?.mediaId;
+  const picture = (style: StyleProp<ViewStyle>) => (
+    <Pressable
+      disabled={!id}
+      accessibilityRole="button"
+      accessibilityLabel={film ? `Play ${film.title}` : `Play the video ${actor.name}’s picture is from`}
+      onPress={() => id && playVideo(id)}
+      style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}>
+      <ActorPortrait actor={actor} size="page" style={style}>
+        {film && <MediaLoop key={film.id} media={film} />}
+      </ActorPortrait>
+    </Pressable>
+  );
   if (wide)
     return (
       <View style={[styles.beside, { paddingHorizontal: gutter, paddingTop: insets.top + hitTarget + space.xxl }]}>
-        <ActorPortrait actor={actor} size="page" style={styles.upright}>
-          {film && <MediaLoop key={film.id} media={film} />}
-        </ActorPortrait>
+        {picture(styles.upright)}
         {words}
       </View>
     );
   return (
     <View>
-      <ActorPortrait actor={actor} size="page" style={styles.across}>
-        {film && <MediaLoop key={film.id} media={film} />}
-      </ActorPortrait>
+      {picture(styles.across)}
       <View style={[styles.fade, { backgroundImage: fadeInto(c.bg) }]} pointerEvents="none" />
-      <View style={[styles.over, { paddingHorizontal: gutter }]}>{words}</View>
+      <View style={[styles.over, { paddingHorizontal: gutter }]} pointerEvents="none">
+        {words}
+      </View>
     </View>
   );
 }
@@ -146,7 +158,7 @@ function ActorPage({ name }: { name: string }) {
         <View style={[styles.picture, { top: insets.top + space.sm }]}>
           <IconButton
             icon="picture"
-            label={`Change ${name}’s picture`}
+            label={`Choose the video for ${name}`}
             onPress={() => setChoosing(true)}
             color={palette.dark.text}
           />

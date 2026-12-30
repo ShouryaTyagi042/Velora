@@ -26,6 +26,10 @@ Where it disagrees with the sections below, this one is current.
 | Favourites and Watch later rows on Home, comics in rows of their own | Asked for. A row is there only when it has something in it |
 | Details: Favourite, Watch later and Tags are icons with a word under each, below Play | Asked for. The word is what makes a bookmark and a heart unmistakable |
 | A video's page opens with its clips playing, title and a round play button on the picture; the picture is the shape of an actor's and fades into the page the same way | Asked for. The wide Play button below it is gone. Pressing the picture plays too |
+| "Set as face" at the top right of a paused video, then who it is; it stays open for a second person | Asked for. Only while paused, when there is a frame to look at. An actor's picture and the video that plays on their page are now two choices |
+| Favourites and Watch later: "By actor" among the sort orders gives a row per actor, most videos first | Asked for. In the menu already there, since the bar has no room for another control |
+| Settings button: the first letter of who is signed in | Asked for. The gear returns while the name isn't known (offline) |
+| Titles on a video's picture are cut after two lines | Asked for. The whole title is in File details |
 | File details and Bin are in the row of actions, File behind an "i" that opens a sheet | Asked for. The bin asks nothing first, since it can be undone on the spot |
 | More to watch: a row of random videos under More with, which it repeats only when there is little else | Asked for |
 | Shorts: the same actions down the right side, with sound and details; actors' names open their page | Asked for. In thumb reach, clear of the title |

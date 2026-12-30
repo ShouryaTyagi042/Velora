@@ -32,6 +32,7 @@ import { useProgressSync } from '@/progress/useProgressSync';
 import { fill, hitTarget, motion, palette, radius, scrim, space } from '@/theme/theme';
 
 import { EndCard } from './EndCard';
+import { FacePanel } from './FacePanel';
 import { OptionsPanel } from './OptionsPanel';
 import { PlayerError } from './PlayerError';
 import { SeekThumbnail, seekThumbnailWidth } from './SeekThumbnail';
@@ -125,6 +126,8 @@ export function Player({ media, start, next, onRetry, tuning, onTune }: Props) {
   const [activity, setActivity] = useState(0);
   const [scrub, setScrub] = useState<number | null>(null);
   const [options, setOptions] = useState(false);
+  /** Choosing whose face the frame at this time is. */
+  const [face, setFace] = useState<number>();
 
   // Fetched with the film, so the first drag already has pictures.
   const sheet = media.video?.storyboard;
@@ -134,7 +137,7 @@ export function Player({ media, start, next, onRetry, tuning, onTune }: Props) {
     if (sheetUri) Image.prefetch(sheetUri, { cachePolicy: 'memory-disk', headers: authHeaders() }).catch(() => {}); // dragging tries again
   }, [sheetUri]);
   const spoken = useScreenReader();
-  const pinned = !s.playing || scrub !== null || options || ended || spoken;
+  const pinned = !s.playing || scrub !== null || options || face !== undefined || ended || spoken;
   useEffect(() => {
     if (!visible || pinned) return;
     const t = setTimeout(() => setVisible(false), HIDE_AFTER_MS);
@@ -202,11 +205,12 @@ export function Player({ media, start, next, onRetry, tuning, onTune }: Props) {
   useKeys((key) => {
     if (s.status === 'error') return false;
     if (key === 'Escape') {
-      if (options) setOptions(false);
+      if (face !== undefined) setFace(undefined);
+      else if (options) setOptions(false);
       else close();
       return true;
     }
-    if (options) return false;
+    if (options || face !== undefined) return false;
     const volume = (d: number) => changeSound(Math.min(Math.max(sound.volume + d, 0), 1), false);
     if (key === ' ' || key === 'k') toggle();
     else if (key === 'ArrowLeft' || key === 'j') skipLoud(-SKIP_S);
@@ -327,6 +331,15 @@ export function Player({ media, start, next, onRetry, tuning, onTune }: Props) {
                 </Text>
               )}
             </View>
+            {!!media.actors?.length && !s.playing && !s.buffering && !ended && s.status === 'readyToPlay' && (
+              <IconButton
+                icon="face"
+                label="Set this frame as an actor’s face"
+                text="Set as face"
+                onPress={() => setFace(player.currentTime)}
+                color={c.text}
+              />
+            )}
           </View>
 
           <View pointerEvents="box-none" style={[styles.bottom, side, { paddingBottom: insets.bottom + space.sm }]}>
@@ -417,6 +430,17 @@ export function Player({ media, start, next, onRetry, tuning, onTune }: Props) {
         </Animated.View>
       )}
 
+      {face !== undefined && !!media.actors && (
+        <FacePanel
+          mediaId={media.id}
+          at={face}
+          actors={media.actors}
+          onClose={() => {
+            setFace(undefined);
+            touch();
+          }}
+        />
+      )}
       {options && (
         <OptionsPanel
           player={player}

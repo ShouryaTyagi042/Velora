@@ -90,6 +90,8 @@ export type Actor = {
   portrait?: Picture;
   /** The user chose it, rather than the server. */
   portraitChosen?: boolean;
+  /** A frame of a video the user chose as their picture. `portrait` then only says whose clips play. */
+  faceVersion?: string;
 };
 
 /** An item whose thumbnail stands for something else. */
@@ -98,7 +100,19 @@ type Picture = { mediaId: string; version: string };
 const pictureUrl = (p: Picture) =>
   `${baseUrl}/api/media/${encodeURIComponent(p.mediaId)}/thumbnail?v=${encodeURIComponent(p.version)}`;
 
-export const portraitUrl = (a: Actor) => a.portrait && pictureUrl(a.portrait);
+const facePath = (name: string) => `/api/actors/${encodeURIComponent(name)}/face`;
+
+export const portraitUrl = (a: Actor) =>
+  a.faceVersion
+    ? `${baseUrl}${facePath(a.name)}?v=${encodeURIComponent(a.faceVersion)}`
+    : a.portrait && pictureUrl(a.portrait);
+
+/** Makes the frame at a position of a video the picture of an actor in it, everywhere. */
+export const setFace = (name: string, mediaId: string, positionMs: number) =>
+  sendJSON<void>('PUT', facePath(name), { mediaId, positionMs });
+
+/** Back to the thumbnail of their video. */
+export const clearFace = (name: string) => sendJSON<void>('DELETE', facePath(name));
 
 const portraitPath = (name: string) => `/api/actors/${encodeURIComponent(name)}/portrait`;
 

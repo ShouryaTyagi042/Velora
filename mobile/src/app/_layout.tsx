@@ -10,6 +10,13 @@ import { reconcile } from '@/progress/store';
 import { SettingsProvider } from '@/settings/settings';
 import { font, useNavigationTheme } from '@/theme/theme';
 
+/**
+ * iOS 26 makes a header see-through and lets the page run under it, which only works out for a page
+ * that is one scroll view. A page with controls above its list, or a list inside other views, starts
+ * below it instead.
+ */
+const SOLID = { headerTransparent: false };
+
 /** A page opened from a link or reloaded in the browser gets Home behind it, and so a Back button. */
 export const unstable_settings = { anchor: '(tabs)' };
 
@@ -38,9 +45,9 @@ function Navigator() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Velora' }} />
         <Stack.Screen name="settings" options={{ title: 'Settings' }} />
         <Stack.Screen name="bin" options={{ title: 'Bin' }} />
-        <Stack.Screen name="videos" options={{ title: 'Videos' }} />
+        <Stack.Screen name="videos" options={{ title: 'Videos', ...SOLID }} />
         <Stack.Screen name="actor/[name]" options={{ title: 'Actor', headerShown: false }} />
-        <Stack.Screen name="tag/[name]" options={{ title: 'Tag' }} />
+        <Stack.Screen name="tag/[name]" options={{ title: 'Tag', ...SOLID }} />
         <Stack.Screen name="media/[id]" options={{ title: 'Details', headerShown: false }} />
         <Stack.Screen
           name="player/[id]"
