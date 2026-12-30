@@ -49,7 +49,7 @@ at least 1 s apart, for the player's seek bar, into `storyboards/`; 0.2–0.6 MB
 demo library. Films over about 8 minutes use keyframes only: 1.6 s for an hour of 1080p MP4, 10 s
 for the same MKV, which has to be read whole) and the **shorts** (3 clips of 30 s spread over 10–85% of the film,
 720p + AAC, into `shorts/<fingerprint>/`; films ≤ 60 s are one whole-file clip). Media JSON gains `video`
-(`durationMs`, `width`, `height`, `codec`, `fps`, `hasThumbnail`, `hasPreview`, `storyboard`) and `version` (for `?v=`).
+(`durationMs`, `width`, `height`, `codec`, `fps`, `hasThumbnail`, `hasPreview`, `clipCount`, `storyboard`) and `version` (for `?v=`).
 
 ## Accounts and sessions (ADR 008)
 

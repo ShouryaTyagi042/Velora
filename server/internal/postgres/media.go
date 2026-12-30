@@ -53,6 +53,7 @@ func selectMedia(extra string) string {
 	vm.extracted_at is not null, vm.duration_ms, vm.width, vm.height, vm.codec, vm.fps, vm.thumbnail_path,
 	case when vm.preview_source_mod_time = m.mod_time then vm.preview_path end,
 	case when vm.storyboard_source_mod_time = m.mod_time then vm.storyboard_path end, vm.storyboard, m.binned_at,
+	case when vm.shorts_source_mod_time = m.mod_time then (select count(*) from video_shorts s where s.media_id = m.id) else 0 end,
 	coalesce(vm.extracted_at is null and vm.source_mod_time = m.mod_time and vm.attempts >= 3, false)` + extra + `
 	from media m
 	left join comic_metadata cm on cm.media_id = m.id
@@ -78,12 +79,13 @@ func scanMedia(row scanner, extra ...any) (media.Media, error) {
 		sheet      sql.NullString
 		sheetJSON  []byte
 		binnedAt   sql.NullTime
+		clips      int
 		unreadable bool
 	)
 	dest := append([]any{&id, &m.OwnerID, &m.Fingerprint, &m.Kind, &m.Title, &m.RelPath, &m.MimeType, &m.SizeBytes,
 		&m.ModTime, &m.AddedAt, &pageCount, &actors,
 		&extracted, &durationMs, &width, &height, &codec, &fps, &thumb, &preview,
-		&sheet, &sheetJSON, &binnedAt, &unreadable}, extra...)
+		&sheet, &sheetJSON, &binnedAt, &clips, &unreadable}, extra...)
 	if err := row.Scan(dest...); err != nil {
 		return m, err
 	}
@@ -106,7 +108,7 @@ func scanMedia(row scanner, extra ...any) (media.Media, error) {
 	if extracted.Bool {
 		m.Video = &media.VideoMeta{DurationMs: durationMs.Int64, Width: int(width.Int64), Height: int(height.Int64),
 			Codec: codec.String, FPS: fps.Float64, HasThumbnail: thumb.String != "", ThumbPath: thumb.String,
-			HasPreview: preview.String != "", PreviewPath: preview.String}
+			HasPreview: preview.String != "", PreviewPath: preview.String, ClipCount: clips}
 		if sheet.String != "" {
 			m.Video.StoryboardPath = sheet.String
 			if err := json.Unmarshal(sheetJSON, &m.Video.Storyboard); err != nil {

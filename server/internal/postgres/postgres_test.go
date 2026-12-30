@@ -309,6 +309,17 @@ func TestShortsFeedPaging(t *testing.T) {
 			clipped = m.ID
 		}
 	}
+	counted := 0
+	for _, m := range mustList(t, r) {
+		if m.Video != nil && m.Video.ClipCount == 2 {
+			counted++
+		} else if m.Video != nil && m.Video.ClipCount != 0 {
+			t.Errorf("clipCount = %d, want 2 or 0", m.Video.ClipCount)
+		}
+	}
+	if counted != withClips {
+		t.Errorf("%d videos count their clips, want %d", counted, withClips)
+	}
 	page := func(seed string, limit int) []string {
 		var ids []string
 		var after *shorts.FeedCursor

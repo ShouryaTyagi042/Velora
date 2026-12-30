@@ -54,7 +54,8 @@ type VideoMeta struct {
 	HasThumbnail bool    `json:"hasThumbnail"`
 	ThumbPath    string  `json:"-"` // relative to the cache dir
 	HasPreview   bool    `json:"hasPreview"`
-	PreviewPath  string  `json:"-"` // relative to the cache dir
+	PreviewPath  string  `json:"-"`         // relative to the cache dir
+	ClipCount    int     `json:"clipCount"` // shorts cut from the current file, numbered from 0
 
 	Storyboard     *Storyboard `json:"storyboard,omitempty"` // seek-bar thumbnails; nil until generated
 	StoryboardPath string      `json:"-"`                    // relative to the cache dir
