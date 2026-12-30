@@ -9,6 +9,7 @@ import { radius, space, useWide } from '@/theme/theme';
 import { ActorPortrait } from './ActorPortrait';
 import { Carousel } from './Carousel';
 import { ClipLoop } from './ClipLoop';
+import { OnPicture } from './OnPicture';
 import { Skeleton } from './Skeleton';
 import { Text } from './Text';
 
@@ -25,7 +26,7 @@ type CardProps = {
   width: number;
   /** Play these over the picture, one after another. */
   clips?: string[];
-  /** One to a row. */
+  /** One to a row, the name on the picture. */
   large?: boolean;
 };
 
@@ -44,13 +45,18 @@ export const ActorCard = memo(function ActorCard({ actor, width, clips, large }:
         // Whole pixels: a fraction leaves a line of the picture showing under the clip.
         style={{ width, height: Math.round(width / (large ? LARGE_ASPECT : ASPECT)) }}>
         {clips && clips.length > 0 && <ClipLoop clips={clips} />}
+        {large && <OnPicture title={actor.name} detail={count} />}
       </ActorPortrait>
-      <Text variant={large ? 'section' : 'label'} numberOfLines={1} style={styles.name}>
-        {actor.name}
-      </Text>
-      <Text variant="meta" muted>
-        {count}
-      </Text>
+      {!large && (
+        <>
+          <Text variant="label" numberOfLines={1} style={styles.name}>
+            {actor.name}
+          </Text>
+          <Text variant="meta" muted>
+            {count}
+          </Text>
+        </>
+      )}
     </Pressable>
   );
 });

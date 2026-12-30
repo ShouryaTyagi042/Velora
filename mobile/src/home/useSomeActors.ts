@@ -4,6 +4,13 @@ import type { Actor } from '@/api/media';
 
 const HOW_MANY = 10;
 
+/** The ten newest, by when their first film was added. None from a server that doesn't say. */
+export const newest = (everyone: Actor[]) =>
+  everyone
+    .filter((a) => a.addedAt)
+    .sort((a, b) => Date.parse(b.addedAt!) - Date.parse(a.addedAt!))
+    .slice(0, HOW_MANY);
+
 /** A number from a name that looks random, and is the same for the same seed. */
 function rank(name: string, seed: number): number {
   let h = seed;

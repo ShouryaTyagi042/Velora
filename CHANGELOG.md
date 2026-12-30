@@ -45,6 +45,9 @@ say what to do.
   videos, actor pages, "More with", Search. The front three cards show silent clips of their film;
   comics turn through their first pages. Only one list on a screen plays: scrolling a row starts it
   and stops the rest, and scrolling the page hands over to the row in view. Off with Reduce Motion.
+- "Recently added actors" on Home: the ten whose first film was added last. `GET /api/actors` returns
+  `addedAt` for it. No schema change.
+- In the Large layout and on the Actors tab, the title or name is on the picture, not under it.
 - Shorts has a shuffle button: a new random order, from the top.
 - Media JSON has `video.clipCount`, how many shorts are cut from the current file. No schema change.
 - `GET /api/shorts/actors`: per actor, the middle clip of up to six of their films, picked anew on

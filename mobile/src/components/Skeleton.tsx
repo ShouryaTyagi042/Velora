@@ -40,12 +40,15 @@ export function CardGridSkeleton({
   aspect,
   gap,
   gutter,
+  bare,
 }: {
   columns: number;
   cardWidth: number;
   aspect: number;
   gap: number;
   gutter: number;
+  /** Large cards: nothing under the picture. */
+  bare?: boolean;
 }) {
   return (
     <View
@@ -55,8 +58,8 @@ export function CardGridSkeleton({
       {Array.from({ length: columns * 3 }, (_, i) => (
         <View key={i} style={{ width: cardWidth, gap: space.sm }}>
           <Skeleton width="100%" aspectRatio={aspect} />
-          <Skeleton width="70%" height={14} />
-          <Skeleton width="40%" height={10} />
+          {!bare && <Skeleton width="70%" height={14} />}
+          {!bare && <Skeleton width="40%" height={10} />}
         </View>
       ))}
     </View>

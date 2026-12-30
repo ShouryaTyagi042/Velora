@@ -122,7 +122,7 @@ export default function Actors() {
       state.status === 'error' ? (
         <ErrorView error={state.error} onRetry={refetch} />
       ) : (
-        <CardGridSkeleton columns={columns} cardWidth={cardWidth} aspect={1.1} gap={gap} gutter={gutter} />
+        <CardGridSkeleton columns={columns} cardWidth={cardWidth} aspect={1.1} gap={gap} gutter={gutter} bare />
       );
   else
     body = (
@@ -143,7 +143,7 @@ export default function Actors() {
                   setRow((r) => (r.kind === kind && r.height === height ? r : { kind, height }));
                 }}
                 // Part of the row, not a gap between rows, so that rows add up.
-                style={[{ paddingBottom: space.xl }, columns === 1 && { paddingLeft: gutter }]}>
+                style={[{ paddingBottom: space.md }, columns === 1 && { paddingLeft: gutter }]}>
                 <ActorCard
                   actor={item}
                   width={cardWidth}

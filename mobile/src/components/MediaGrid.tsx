@@ -43,7 +43,7 @@ export function MediaGrid({ kind, layout, list, header, empty, refreshControl, b
     rail,
   });
   const rows = layout === 'list';
-  const Item = rows ? MediaRow : MediaCard;
+  const large = layout === 'large';
   const { state, items, loadMore, loadingMore, moreError, refetch } = list;
   const box = useRef<Box>(null);
   const { live, take } = useLiveList('grid', box);
@@ -61,12 +61,20 @@ export function MediaGrid({ kind, layout, list, header, empty, refreshControl, b
         keyExtractor={(m) => m.id}
         renderItem={({ item }) => (
           <View style={columns === 1 && { paddingHorizontal: gutter }}>
-            <Item media={item} width={cardWidth} on={on} live={live && front.includes(item.id)} />
+            {rows ? (
+              <MediaRow media={item} width={cardWidth} on={on} live={live && front.includes(item.id)} />
+            ) : (
+              <MediaCard media={item} width={cardWidth} on={on} live={live && front.includes(item.id)} large={large} />
+            )}
           </View>
         )}
         numColumns={columns}
         columnWrapperStyle={columns > 1 && { gap, paddingHorizontal: gutter }}
-        contentContainerStyle={[styles.content, rows && styles.rows, { paddingBottom: bottomInset + space.xxl }]}
+        contentContainerStyle={[
+          styles.content,
+          (rows || large) && styles.rows,
+          { paddingBottom: bottomInset + space.xxl },
+        ]}
         refreshControl={refreshControl}
         ListHeaderComponent={header}
         ListEmptyComponent={
@@ -90,6 +98,7 @@ export function MediaGrid({ kind, layout, list, header, empty, refreshControl, b
               aspect={video ? 16 / 9 : 2 / 3}
               gap={gap}
               gutter={gutter}
+              bare={large}
             />
           )
         }

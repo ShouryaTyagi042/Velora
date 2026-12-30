@@ -13,7 +13,7 @@ import { Skeleton } from '@/components/Skeleton';
 import { Hero, HeroSkeleton, useHeroHeight } from '@/home/Hero';
 import { HomeBar, useHomeBarHeight } from '@/home/HomeBar';
 import { useFeatured } from '@/home/useFeatured';
-import { useSomeActors } from '@/home/useSomeActors';
+import { newest, useSomeActors } from '@/home/useSomeActors';
 import { useActive } from '@/hooks/useActive';
 import { useActorClips } from '@/hooks/useActorClips';
 import { useAsync } from '@/hooks/useAsync';
@@ -52,7 +52,13 @@ function HomeScreen() {
       listMedia({ kind: 'comic', sort: 'recent', limit: RECENT }, { signal }),
       getContinue({ signal }),
     ]);
-    return { people: people.items, videos: videos.items, comics: comics.items, ...cont };
+    return {
+      people: people.items,
+      newActors: newest(people.items),
+      videos: videos.items,
+      comics: comics.items,
+      ...cont,
+    };
   }, []);
   const { state, refetch } = home;
   const actors = useSomeActors(state.data?.people);
@@ -150,6 +156,9 @@ function HomeScreen() {
                 items={data.videos}
                 action={{ title: 'All videos', onPress: () => router.push('/videos') }}
               />
+            )}
+            {data.newActors.length > 0 && (
+              <ActorCarousel title="Recently added actors" actors={data.newActors} clips={clips} />
             )}
             {data.reading.length > 0 && <MediaCarousel title="Continue reading" items={data.reading} resume />}
             {data.comics.length > 0 && (

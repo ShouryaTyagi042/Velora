@@ -22,6 +22,8 @@ type Props = {
   on?: string;
   /** It plays, being at the front of the list that is live. */
   live?: boolean;
+  /** One to a row: the title is on the picture. */
+  large?: boolean;
 };
 
 /** Where the user is in it when they've started, else who is in it or how long it is. */
@@ -36,7 +38,7 @@ function subtitleFor(m: Media, resume?: boolean, on?: string): string {
 }
 
 /** What a card or a row does and says, whatever it looks like. */
-function useItem({ media, previewKey = media.id, resume, on }: Omit<Props, 'width' | 'live'>) {
+function useItem({ media, previewKey = media.id, resume, on }: Omit<Props, 'width' | 'live' | 'large'>) {
   const preview = usePreview();
   const video = media.kind === 'video';
   const subtitle = subtitleFor(media, resume, on);
@@ -67,18 +69,26 @@ function useItem({ media, previewKey = media.id, resume, on }: Omit<Props, 'widt
   };
 }
 
-function MediaCardImpl({ media, width, previewKey = media.id, resume, on, live }: Props) {
+function MediaCardImpl({ media, width, previewKey = media.id, resume, on, live, large }: Props) {
   const c = useColors();
   const video = media.kind === 'video';
   const { subtitle, press } = useItem({ media, previewKey, resume, on });
   return (
     <View style={{ width }}>
       <Pressable {...press} style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}>
-        <Poster media={media} previewKey={previewKey} resume={resume} live={live} />
-        <Text variant="label" numberOfLines={2} style={[styles.title, resume && styles.beside]}>
-          {media.title}
-        </Text>
-        {subtitle !== '' && (
+        <Poster
+          media={media}
+          previewKey={previewKey}
+          resume={resume}
+          live={live}
+          words={large ? { title: media.title, detail: subtitle } : undefined}
+        />
+        {!large && (
+          <Text variant="label" numberOfLines={2} style={[styles.title, resume && styles.beside]}>
+            {media.title}
+          </Text>
+        )}
+        {!large && subtitle !== '' && (
           <Text variant="meta" muted numberOfLines={1} style={styles.subtitle}>
             {subtitle}
           </Text>

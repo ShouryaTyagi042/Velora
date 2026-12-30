@@ -77,6 +77,8 @@ export type Actor = {
   name: string;
   videoCount: number;
   durationMs: number;
+  /** When their first video was added; missing from an older server. */
+  addedAt?: string;
   /** The video whose thumbnail stands for them; missing until one has a thumbnail. */
   portrait?: { mediaId: string; version: string };
 };

@@ -10,6 +10,7 @@ import { motion, palette, radius, scrim, space, useColors, useReduceMotion } fro
 
 import { Icon } from './Icon';
 import { MediaLoop } from './MediaLoop';
+import { OnPicture } from './OnPicture';
 import { ProgressBar } from './ProgressBar';
 import { Text } from './Text';
 
@@ -21,6 +22,7 @@ export function Poster({
   previewKey = media.id,
   resume,
   live,
+  words,
 }: {
   media: Media;
   style?: ViewStyle;
@@ -30,6 +32,8 @@ export function Poster({
   resume?: boolean;
   /** Play its clips over the picture. */
   live?: boolean;
+  /** Say what it is on the picture itself, instead of only its length. */
+  words?: { title: string; detail?: string };
 }) {
   const c = useColors();
   const reduce = useReduceMotion();
@@ -37,6 +41,11 @@ export function Poster({
   const [failed, setFailed] = useState<string>();
   const aspect = media.kind === 'video' ? 16 / 9 : 2 / 3;
   const pending = media.kind === 'video' && !media.video?.hasThumbnail && !media.unreadable;
+  const length = media.video && (
+    <Text variant="caption" color={palette.dark.text} style={styles.tabular}>
+      {formatTime(media.video.durationMs / 1000)}
+    </Text>
+  );
   return (
     <View style={[styles.frame, { aspectRatio: aspect, backgroundColor: c.surfaceAlt }, style]}>
       {uri && failed !== uri ? (
@@ -82,12 +91,10 @@ export function Poster({
           <Icon name="check" size="sm" color={palette.dark.text} />
         </View>
       )}
-      {!large && !resume && media.video && (
-        <View style={[styles.badge, styles.length]}>
-          <Text variant="caption" color={palette.dark.text} style={styles.tabular}>
-            {formatTime(media.video.durationMs / 1000)}
-          </Text>
-        </View>
+      {words ? (
+        <OnPicture {...words} end={length} />
+      ) : (
+        !large && !resume && length && <View style={[styles.badge, styles.length]}>{length}</View>
       )}
       <ProgressBar media={media} />
     </View>
