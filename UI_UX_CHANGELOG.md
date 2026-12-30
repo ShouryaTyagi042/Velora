@@ -22,6 +22,17 @@ Where it disagrees with the sections below, this one is current.
 | Actors tab in place of Videos: one actor to a row, playing the same way. All videos are a page, linked from Actors and Home | Asked for. The list of videos is still one press away |
 | Wheel of letters at its right edge: held, the cards become a list of names; let go, they come back at that letter | Asked for. Only letters somebody has; hidden when sorted by most videos, where letters lead nowhere |
 | Explore actors shows ten at random, with a shuffle button; pulling to refresh shuffles too | Asked for |
+| Home's bar has tabs, For you, Favourites, Watch later and Tags, in place of the name Velora | Asked for. The name told you nothing; the tabs fit in its place |
+| Favourites and Watch later rows on Home, comics in rows of their own | Asked for. A row is there only when it has something in it |
+| Details: Favourite, Watch later and Tags are icons with a word under each, below Play | Asked for. The word is what makes a bookmark and a heart unmistakable |
+| A video's page opens with its clips playing, title and a round play button on the picture; the picture is the shape of an actor's and fades into the page the same way | Asked for. The wide Play button below it is gone. Pressing the picture plays too |
+| File details and Bin are in the row of actions, File behind an "i" that opens a sheet | Asked for. The bin asks nothing first, since it can be undone on the spot |
+| More to watch: a row of random videos under More with, which it repeats only when there is little else | Asked for |
+| Shorts: the same actions down the right side, with sound and details; actors' names open their page | Asked for. In thumb reach, clear of the title |
+| Actors and tags are added in one sheet: type, pick a match, or confirm a new name | Asked for. The confirmation is there so a typo does not become a second actor |
+| Picture button on an actor's page: choose which of their videos stands for them | Asked for. Automatic stays the default and can be had back |
+| The top of an actor's page plays the clips of that video; once half of it has scrolled away the cards below play instead | Asked for. One at a time, as everywhere |
+| Over a hundred actors: a find field on Actors, a Recently added order, twenty at most on Search | A wheel finds a letter, not a name, and a row of a hundred cards is never scrolled to its end |
 | Layout button beside sorting: Grid, Large, List | Asked for: two to a row, one to a row, titles with small pictures |
 
 Checked in a browser at 390 x 844 (dark, Home also light) and 1440 x 900. **The tab bar fix can only

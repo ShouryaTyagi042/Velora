@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 
 import { listMedia, type ListOptions, type Media } from '@/api/media';
 import { useBinned } from '@/binned';
+import { useMarks } from '@/marks';
 
 import { useAsync } from './useAsync';
 
@@ -13,6 +14,11 @@ type More = { items: Media[]; cursor?: string; loading: boolean; error?: Error; 
  */
 export function usePagedList(opts: Omit<ListOptions, 'after'>) {
   const binned = useBinned();
+  const marks = useMarks();
+  // Moved to the bin or taken off the list since it was loaded.
+  const gone = (m: Media) =>
+    binned.ids.has(m.id) ||
+    (!!opts.list && marks.get(m.id)?.[opts.list === 'favorites' ? 'favorite' : 'watchLater'] === false);
   const key = JSON.stringify([opts, binned.restores]);
   const first = useAsync((signal) => listMedia(opts, { signal }), [key]);
   const [more, setMore] = useState<More>({ items: [], loading: false, forKey: '' });
@@ -20,9 +26,7 @@ export function usePagedList(opts: Omit<ListOptions, 'after'>) {
   // Pages fetched for older options or an older first page don't count.
   const firstData = first.state.data;
   const current = more.forKey === key + (firstData?.nextCursor ?? '') ? more : undefined;
-  const items = firstData
-    ? [...firstData.items, ...(current?.items ?? [])].filter((m) => !binned.ids.has(m.id))
-    : undefined;
+  const items = firstData ? [...firstData.items, ...(current?.items ?? [])].filter((m) => !gone(m)) : undefined;
   const hidden = firstData ? firstData.items.length + (current?.items.length ?? 0) - (items?.length ?? 0) : 0;
   const cursor = current ? current.cursor : firstData?.nextCursor;
 

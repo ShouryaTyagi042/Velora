@@ -1,20 +1,29 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { addActor, getMedia, listMedia, moveToBin, removeActor, restoreFromBin, type Media } from '@/api/media';
+import { getMedia, listMedia, moveToBin, restoreFromBin, type Media } from '@/api/media';
 import { noteBinned, noteRestored, useBinned } from '@/binned';
+import { ActorSheet } from '@/components/ActorSheet';
 import { ActorTile } from '@/components/ActorTile';
 import { BackButton } from '@/components/BackButton';
 import { Button } from '@/components/Button';
 import { ErrorView } from '@/components/ErrorView';
 import { Icon } from '@/components/Icon';
+import { IconButton } from '@/components/IconButton';
+import { MarkButton } from '@/components/MarkButton';
 import { MediaCarousel } from '@/components/MediaCarousel';
+import { hasClips } from '@/components/MediaLoop';
 import { MetaRow } from '@/components/MetaRow';
 import { Poster } from '@/components/Poster';
+import { ProgressBar } from '@/components/ProgressBar';
 import { SectionHeader } from '@/components/SectionHeader';
+import { Sheet } from '@/components/Sheet';
 import { Skeleton } from '@/components/Skeleton';
+import { StackButton } from '@/components/StackButton';
+import { TagLinks } from '@/components/TagLinks';
+import { TagSheet } from '@/components/TagSheet';
 import { Text } from '@/components/Text';
 import { formatBytes, formatDuration, plural } from '@/format';
 import { haptic } from '@/haptics';
@@ -23,14 +32,16 @@ import { useAsync } from '@/hooks/useAsync';
 import { useRefetchOnReturn } from '@/hooks/useRefetchOnReturn';
 import { formatTime } from '@/hooks/usePlayerStatus';
 import { openActor, playVideo, readComic } from '@/nav';
-import { LiveScreen, useLive } from '@/live/Live';
+import { LEAD, LiveScreen, useLive, useLiveList, type Box } from '@/live/Live';
 import { markFinished, resumePoint, type Resume } from '@/progress/resume';
 import {
+  fadeInto,
   hitTarget,
   maxWidth,
+  palette,
   radius,
+  scrim,
   space,
-  typography,
   useColors,
   useGutter,
   useWide,
@@ -41,94 +52,99 @@ function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-/**
- * Who is in it, each leading to their page. Changing that is rare, so it waits behind Edit. Actors
- * from the folder name have no remove button: rename the folder instead.
- */
+/** Who is in it, each leading to their page. */
 function Actors({ m, onChange }: { m: Media; onChange: () => void }) {
-  const c = useColors();
-  const { actors, refetch } = useActors();
+  const people = useActors();
   const [editing, setEditing] = useState(false);
-  const [name, setName] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
-
-  const run = async (work: () => Promise<unknown>) => {
-    setBusy(true);
-    setError(undefined);
-    try {
-      await work();
-      setName('');
-      onChange();
-      refetch();
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-  const submit = () => {
-    if (name.trim()) void run(() => addActor(m.id, name.trim()));
-  };
-
   return (
     <View style={styles.group}>
       <SectionHeader title="Actors" flush>
         <Button
-          title={editing ? 'Done' : m.actors ? 'Edit' : 'Add'}
+          title={m.actors ? 'Edit' : 'Add'}
+          label={m.actors ? 'Edit actors' : 'Add an actor'}
           variant="quiet"
-          onPress={() => {
-            setEditing(!editing);
-            setError(undefined);
-          }}
+          onPress={() => setEditing(true)}
           style={styles.edit}
         />
       </SectionHeader>
       {m.actors ? (
         <View style={styles.people}>
           {m.actors.map((a) => (
-            <ActorTile
-              key={a.name}
-              tag={a}
-              actor={actors?.find((x) => x.name === a.name)}
-              editing={editing}
-              busy={busy}
-              onRemove={() => void run(() => removeActor(m.id, a.name))}
-            />
+            <ActorTile key={a.name} tag={a} actor={people.actors?.find((x) => x.name === a.name)} />
           ))}
         </View>
       ) : (
-        !editing && <Text muted>Nobody yet. Add an actor and this video joins their page.</Text>
+        <Text muted>Nobody yet. Add an actor and this video joins their page.</Text>
       )}
       {editing && (
-        <View style={styles.addRow}>
-          <TextInput
-            autoFocus
-            value={name}
-            onChangeText={setName}
-            placeholder="Add an actor by name"
-            placeholderTextColor={c.textMuted}
-            returnKeyType="done"
-            onSubmitEditing={submit}
-            autoCapitalize="words"
-            accessibilityLabel="Actor’s name"
-            style={[typography.body, styles.input, { color: c.text, backgroundColor: c.surfaceAlt }]}
-          />
-          <Button title="Add" variant="secondary" onPress={submit} busy={busy} disabled={!name.trim()} />
-        </View>
+        <ActorSheet
+          id={m.id}
+          tags={m.actors ?? []}
+          people={people}
+          onChange={onChange}
+          onClose={() => setEditing(false)}
+        />
       )}
+    </View>
+  );
+}
+
+/** What can be done with it, side by side: the two lists, tags, what the file is, the bin. */
+function Tools({ m, onChange }: { m: Media; onChange: () => void }) {
+  const c = useColors();
+  const [open, setOpen] = useState<'tags' | 'file'>();
+  const [error, setError] = useState<string>();
+  const busy = useRef(false);
+  // No question first: it can be undone, and nothing on the server is deleted yet.
+  const bin = async () => {
+    if (busy.current) return;
+    busy.current = true;
+    setError(undefined);
+    try {
+      await moveToBin(m.id);
+      haptic.success();
+      noteBinned(m.id);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      busy.current = false;
+    }
+  };
+  return (
+    <View style={styles.group}>
+      <View style={styles.tools}>
+        <MarkButton item={m} mark="favorite" />
+        <MarkButton item={m} mark="watchLater" />
+        <StackButton icon="tag" text="Tags" label="Edit tags" onPress={() => setOpen('tags')} />
+        <StackButton icon="info" text="File" label="File details" onPress={() => setOpen('file')} />
+        {m.kind === 'video' && (
+          <StackButton icon="bin" text="Bin" label="Move to bin" onPress={() => void bin()} color={c.danger} />
+        )}
+      </View>
       {!!error && (
         <Text variant="caption" color={c.danger} accessibilityRole="alert">
           {error}
         </Text>
       )}
+      {!!m.tags && <TagLinks names={m.tags} />}
+      {open === 'tags' && <TagSheet id={m.id} onChange={onChange} onClose={() => setOpen(undefined)} />}
+      {open === 'file' && <FileSheet m={m} onClose={() => setOpen(undefined)} />}
     </View>
   );
 }
 
 type Data = { m: Media; resume: Resume };
 
-/** Play first, then the alternatives that make sense for where the user is. */
+/** What pressing play or read does from here. */
+function playText(m: Media, resume: Resume): string {
+  const isVideo = m.kind === 'video';
+  if (resume.positionMs) return `Resume from ${formatTime(resume.positionMs / 1000)}`;
+  if (resume.page) return `Continue on page ${resume.page}`;
+  if (resume.finished) return isVideo ? 'Watch again' : 'Read again';
+  return isVideo ? 'Play' : 'Read';
+}
+
+/** Reading, then the alternatives that make sense for where the user is. */
 function Actions({ m, resume, onChange }: Data & { onChange: () => void }) {
   const c = useColors();
   const [busy, setBusy] = useState(false);
@@ -162,13 +178,13 @@ function Actions({ m, resume, onChange }: Data & { onChange: () => void }) {
       </Text>
     );
 
-  let primary = isVideo ? 'Play' : 'Read';
-  if (resume.positionMs) primary = `Resume from ${formatTime(resume.positionMs / 1000)}`;
-  else if (resume.page) primary = `Continue on page ${resume.page}`;
-  else if (resume.finished) primary = isVideo ? 'Watch again' : 'Read again';
+  // A video is played from its picture.
+  if (isVideo && !started) return null;
   return (
     <View style={styles.group}>
-      <Button title={primary} icon={isVideo ? 'play' : 'comic'} onPress={() => open(false)} style={styles.primary} />
+      {!isVideo && (
+        <Button title={playText(m, resume)} icon="comic" onPress={() => open(false)} style={styles.primary} />
+      )}
       {started && (
         <View style={styles.pair}>
           <Button title="Start over" icon="replay" variant="secondary" onPress={() => open(true)} style={styles.flex} />
@@ -182,42 +198,6 @@ function Actions({ m, resume, onChange }: Data & { onChange: () => void }) {
           />
         </View>
       )}
-      {!!error && (
-        <Text variant="caption" color={c.danger} accessibilityRole="alert">
-          {error}
-        </Text>
-      )}
-    </View>
-  );
-}
-
-/** No question first: it can be undone, and nothing on the server is deleted yet. */
-function MoveToBin({ m }: { m: Media }) {
-  const c = useColors();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
-  const move = async () => {
-    setBusy(true);
-    setError(undefined);
-    try {
-      await moveToBin(m.id);
-      haptic.success();
-      noteBinned(m.id);
-    } catch (e) {
-      setError(errorText(e));
-      setBusy(false);
-    }
-  };
-  return (
-    <View style={styles.group}>
-      <Button
-        title="Move to bin"
-        icon="bin"
-        variant="danger"
-        onPress={() => void move()}
-        busy={busy}
-        style={styles.toBin}
-      />
       {!!error && (
         <Text variant="caption" color={c.danger} accessibilityRole="alert">
           {error}
@@ -293,34 +273,115 @@ function More({ m }: { m: Media }) {
   );
 }
 
-/** For whoever looks after the server. Last, and quiet. */
-function FileFacts({ m }: { m: Media }) {
+/** Anything else in the library, picked at random; what the row above can't show comes first. */
+function MoreToWatch({ m }: { m: Media }) {
+  const c = useColors();
+  const actor = m.actors?.[0]?.name;
+  const { state, refetch } = useAsync(
+    async (signal) => (await listMedia({ kind: 'video', sort: 'random', limit: 30 }, { signal })).items,
+    [m.id],
+  );
+  const binned = useBinned();
+  const others = state.data?.filter((x) => x.id !== m.id && !x.unreadable && !binned.ids.has(x.id)) ?? [];
+  if (others.length === 0) return null;
+  const above = (x: Media) => !!x.actors?.some((a) => a.name === actor);
+  const items = [...others.filter((x) => !above(x)), ...others.filter(above)].slice(0, 12);
+  return (
+    <MediaCarousel
+      key={items[0].id} // others start from the first
+      title="More to watch"
+      items={items}
+      trailing={
+        others.length > 1 && (
+          <IconButton icon="shuffle" label="Show other videos" onPress={refetch} color={c.textMuted} />
+        )
+      }
+    />
+  );
+}
+
+/** For whoever looks after the server. */
+function FileSheet({ m, onClose }: { m: Media; onClose: () => void }) {
   const rows = [
     ['Added', new Date(m.addedAt).toLocaleDateString(undefined, { dateStyle: 'medium' })],
     ['Size', formatBytes(m.sizeBytes)],
+    ['Length', m.video && m.video.durationMs > 0 ? formatTime(m.video.durationMs / 1000) : ''],
     ['Picture', m.video && m.video.height > 0 ? `${m.video.width} × ${m.video.height}` : ''],
     ['Codec', m.video?.codec?.toUpperCase() ?? ''],
+    ['Type', m.mimeType ?? ''],
   ].filter(([, v]) => v);
   return (
-    <View style={styles.group}>
-      <SectionHeader title="File" flush />
-      <View style={styles.facts}>
-        {rows.map(([k, v]) => (
-          <View key={k} style={styles.fact}>
-            <Text variant="meta" faint>
-              {k}
-            </Text>
-            <Text variant="meta" muted>
-              {v}
-            </Text>
-          </View>
-        ))}
+    <Sheet title="File details" onClose={onClose}>
+      {rows.map(([k, v]) => (
+        <View key={k} style={styles.fact}>
+          <Text muted>{k}</Text>
+          <Text>{v}</Text>
+        </View>
+      ))}
+      <Button title="Close" variant="secondary" onPress={onClose} />
+    </Sheet>
+  );
+}
+
+/** The film: its clips over its picture, its title and the way to play it on that. */
+function Film({ m, resume }: Data) {
+  const page = useColors();
+  const insets = useSafeAreaInsets();
+  const wide = useWide();
+  const box = useRef<Box>(null);
+  const { live } = useLiveList(hasClips(m) ? LEAD : null, box);
+  // On a phone the picture runs to the edges and fades into the page, as an actor's does on theirs.
+  const c = wide ? palette.dark : page;
+  const play = () => {
+    haptic.impact();
+    playVideo(m.id, (resume.positionMs ?? 0) / 1000);
+  };
+  return (
+    <View ref={box} collapsable={false}>
+      <Pressable
+        disabled={m.unreadable}
+        onPress={play}
+        accessible={false} // the button on it says the same thing
+        focusable={false}>
+        <Poster
+          media={m}
+          large
+          live={live}
+          style={wide ? undefined : { ...styles.bleed, minHeight: 220 + insets.top }}
+        />
+      </Pressable>
+      <View style={[styles.shade, { backgroundImage: wide ? scrim.up : fadeInto(page.bg, 15) }]} pointerEvents="none" />
+      <View style={[styles.words, wide && styles.wordsWide]} pointerEvents="box-none">
+        <View style={styles.title} pointerEvents="none">
+          <Text variant="display" color={c.text} accessibilityRole="header" numberOfLines={4}>
+            {m.title}
+          </Text>
+          <MetaRow
+            color={wide ? c.text : undefined}
+            facts={[
+              m.video && formatDuration(m.video.durationMs, true),
+              !!resume.positionMs && `Resumes at ${formatTime(resume.positionMs / 1000)}`,
+              resume.finished && 'Watched',
+              m.video && m.video.height >= 720 && quality(m.video.height),
+            ]}
+          />
+        </View>
+        {!m.unreadable && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={playText(m, resume)}
+            onPress={play}
+            style={({ pressed }) => [styles.play, { backgroundColor: c.primary, opacity: pressed ? 0.75 : 1 }]}>
+            <Icon name="play" size="lg" color={c.primaryText} />
+          </Pressable>
+        )}
       </View>
+      {!wide && <ProgressBar media={m} />}
     </View>
   );
 }
 
-/** Picture, title, play: everything else is below. Side by side on a desktop. */
+/** The picture first, with what to do with it below. Side by side on a desktop. */
 function Details({ m, resume, onChange }: Data & { onChange: () => void }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
@@ -329,33 +390,29 @@ function Details({ m, resume, onChange }: Data & { onChange: () => void }) {
   const isVideo = m.kind === 'video';
   const lists = useLive();
   const padded = { paddingHorizontal: gutter };
-  const picture = (
+  const picture = isVideo ? (
+    <Film m={m} resume={resume} />
+  ) : (
     <Pressable
       disabled={m.unreadable}
-      onPress={() => (isVideo ? playVideo(m.id) : readComic(m.id, m.title, resume.page))}
+      onPress={() => readComic(m.id, m.title, resume.page)}
       accessible={false} // the button below says the same thing
       focusable={false}>
-      <Poster media={m} large style={!wide && isVideo ? styles.bleed : undefined} />
+      <Poster media={m} large />
     </Pressable>
   );
-  const heading = (
+  const rest = (
     <View style={[styles.main, wide && styles.beside]}>
-      <View style={[styles.heading, !wide && !isVideo && styles.centred]}>
-        <Text
-          variant={wide ? 'display' : 'title'}
-          accessibilityRole="header"
-          style={!wide && !isVideo && styles.middle}>
-          {m.title}
-        </Text>
-        <MetaRow
-          facts={[
-            isVideo ? m.video && formatDuration(m.video.durationMs, true) : plural(m.comic?.pageCount ?? 0, 'page'),
-            resume.finished && (isVideo ? 'Watched' : 'Read'),
-            isVideo && m.video && m.video.height >= 720 && quality(m.video.height),
-          ]}
-        />
-      </View>
+      {!isVideo && (
+        <View style={[styles.heading, !wide && styles.centred]}>
+          <Text variant={wide ? 'display' : 'title'} accessibilityRole="header" style={!wide && styles.middle}>
+            {m.title}
+          </Text>
+          <MetaRow facts={[plural(m.comic?.pageCount ?? 0, 'page'), resume.finished && 'Read']} />
+        </View>
+      )}
       <Actions m={m} resume={resume} onChange={onChange} />
+      <Tools m={m} onChange={onChange} />
       {isVideo && <Actors m={m} onChange={onChange} />}
     </View>
   );
@@ -364,7 +421,7 @@ function Details({ m, resume, onChange }: Data & { onChange: () => void }) {
       <ScrollView
         contentContainerStyle={[
           styles.page,
-          { paddingTop: insets.top + (wide || !isVideo ? TOP : 0), paddingBottom: insets.bottom + space.xxl },
+          { paddingTop: wide || !isVideo ? insets.top + TOP : 0, paddingBottom: insets.bottom + space.xxl },
         ]}
         onScroll={lists?.pageMoved}
         scrollEventThrottle={64}
@@ -372,19 +429,16 @@ function Details({ m, resume, onChange }: Data & { onChange: () => void }) {
         {wide ? (
           <View style={[styles.columns, padded]}>
             <View style={isVideo ? styles.still : styles.coverWide}>{picture}</View>
-            {heading}
+            {rest}
           </View>
         ) : (
           <>
             <View style={!isVideo && styles.cover}>{picture}</View>
-            <View style={padded}>{heading}</View>
+            <View style={padded}>{rest}</View>
           </>
         )}
         {isVideo && <More m={m} />}
-        <View style={[styles.foot, padded]}>
-          <FileFacts m={m} />
-          {isVideo && <MoveToBin m={m} />}
-        </View>
+        {isVideo && <MoreToWatch m={m} />}
       </ScrollView>
       <BackButton />
     </View>
@@ -399,12 +453,12 @@ function DetailsSkeleton({ c }: { c: Colors }) {
   const gutter = useGutter();
   return (
     <View
-      style={[styles.root, { paddingTop: insets.top + (wide ? TOP : 0), backgroundColor: c.bg }]}
+      style={[styles.root, { paddingTop: wide ? insets.top + TOP : 0, backgroundColor: c.bg }]}
       accessibilityLabel="Loading"
       accessibilityRole="progressbar">
       <View style={wide ? [styles.page, styles.columns, { paddingHorizontal: gutter }] : undefined}>
         <View style={wide && styles.still}>
-          <Skeleton width="100%" aspectRatio={16 / 9} />
+          <Skeleton width="100%" aspectRatio={wide ? 16 / 9 : ACROSS} />
         </View>
         <View style={[styles.main, wide ? styles.beside : { padding: gutter }]}>
           <Skeleton width="60%" height={24} />
@@ -447,6 +501,8 @@ export default function MediaDetails() {
   );
 }
 
+/** The picture on a phone, the same shape as an actor's. */
+const ACROSS = 1.1;
 const TOP = hitTarget + space.xl; // clears the back button
 
 const styles = StyleSheet.create({
@@ -460,19 +516,31 @@ const styles = StyleSheet.create({
   heading: { gap: space.xs },
   centred: { alignItems: 'center' },
   cover: { width: '56%', maxWidth: 260, alignSelf: 'center' },
-  bleed: { borderRadius: 0 },
+  bleed: { borderRadius: 0, aspectRatio: ACROSS },
+  // A pixel past the edge: rounding must not leave a line of film under it.
+  shade: { position: 'absolute', left: 0, right: 0, bottom: -1, height: '65%' },
+  words: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: space.md,
+    paddingHorizontal: space.lg,
+    paddingBottom: space.md,
+  },
+  wordsWide: { padding: space.xl },
+  title: { flex: 1, gap: space.xs },
+  play: { width: 56, height: 56, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   group: { gap: space.sm },
   flex: { flex: 1 },
   pair: { flexDirection: 'row', gap: space.sm },
   primary: { minHeight: 52 },
   people: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.md, rowGap: space.md },
   edit: { paddingHorizontal: 0 },
-  addRow: { flexDirection: 'row', gap: space.sm, alignItems: 'center', marginTop: space.xs },
-  input: { flex: 1, minHeight: hitTarget, borderRadius: radius.md, paddingHorizontal: space.md },
-  foot: { gap: space.lg },
-  facts: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.xxl, rowGap: space.md },
-  fact: { gap: 2 },
-  toBin: { alignSelf: 'flex-start', paddingHorizontal: 0 },
+  tools: { flexDirection: 'row', justifyContent: 'space-between', maxWidth: maxWidth.form },
+  fact: { flexDirection: 'row', justifyContent: 'space-between', gap: space.lg },
   binned: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.xl, gap: space.md },
   binnedActions: { flexDirection: 'row', gap: space.sm, width: '100%', maxWidth: maxWidth.form },
   middle: { textAlign: 'center' },

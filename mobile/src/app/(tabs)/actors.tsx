@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { FlatList, StyleSheet, View } from 'react-native';
 import Animated, { interpolate, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -12,6 +12,7 @@ import { Button } from '@/components/Button';
 import { EmptyView } from '@/components/EmptyView';
 import { ErrorView } from '@/components/ErrorView';
 import { Screen } from '@/components/Screen';
+import { SearchInput } from '@/components/SearchInput';
 import { CardGridSkeleton } from '@/components/Skeleton';
 import { SortMenu, type SortOption } from '@/components/SortMenu';
 import { useActive } from '@/hooks/useActive';
@@ -19,14 +20,19 @@ import { MAX_LIVE, useActorClips } from '@/hooks/useActorClips';
 import { useActors } from '@/hooks/useActors';
 import { useRefetchOnReturn } from '@/hooks/useRefetchOnReturn';
 import { byLetter, letterOf } from '@/library/letters';
+import { matching } from '@/library/match';
 import { useRescan } from '@/library/useRescan';
+import type { ActorOrder } from '@/nav';
 import { fill, motion, space, useColors, useGrid, useGutter, useReduceMotion, useTabInset } from '@/theme/theme';
 
-type Order = 'name' | 'count';
-const ORDERS: SortOption<Order>[] = [
+const ORDERS: SortOption<ActorOrder>[] = [
   { value: 'name', label: 'Name' },
   { value: 'count', label: 'Most videos' },
+  { value: 'recent', label: 'Recently added' },
 ];
+
+/** With fewer, they are all a flick away. */
+const FIND_FROM = 12;
 
 /** A name in the list the wheel turns, with the space under it. Fixed, so the list can jump. */
 const ROW = 84;
@@ -47,12 +53,19 @@ export default function Actors() {
     refetch();
     refetchClips();
   });
-  const [order, setOrder] = useState<Order>('name');
-  const people = byLetter(actors ?? []);
+  // In the address, so that Home can lead to the newest.
+  const params = useLocalSearchParams<{ order?: ActorOrder }>();
+  const order = ORDERS.find((o) => o.value === params.order)?.value ?? 'name';
+  const setOrder = (next: ActorOrder) => router.setParams({ order: next });
+  const [find, setFind] = useState('');
+  const finding = find.trim() !== '';
+  const total = actors?.length ?? 0;
+  const people = matching(byLetter(actors ?? []), find);
   const letters = [...new Set(people.map((a) => letterOf(a.name)))];
   if (order === 'count') people.sort((a, b) => b.videoCount - a.videoCount);
+  if (order === 'recent') people.sort((a, b) => (b.addedAt ?? '').localeCompare(a.addedAt ?? ''));
   // Letters lead nowhere in a list that isn't in their order.
-  const lettered = order === 'name' && letters.length > 1;
+  const lettered = order === 'name' && !finding && letters.length > 1;
 
   const gutter = useGutter();
   const end = lettered ? WHEEL_WIDTH : gutter;
@@ -165,20 +178,31 @@ export default function Actors() {
             ListHeaderComponent={
               <View onLayout={(e) => setBarHeight(e.nativeEvent.layout.height)}>
                 {rescan.status}
-                {people.length > 0 && (
-                  <View style={[styles.bar, { paddingLeft: gutter, paddingRight: gutter }]}>
+                {total >= FIND_FROM && (
+                  <View style={{ paddingLeft: gutter, paddingRight: end }}>
+                    <SearchInput value={find} onChange={setFind} placeholder="Find an actor" />
+                  </View>
+                )}
+                {total > 0 && (
+                  <View style={[styles.bar, { paddingLeft: gutter, paddingRight: end - space.lg }]}>
                     <SortMenu value={order} options={ORDERS} onChange={setOrder} />
                     <Button title="All videos" variant="quiet" onPress={() => router.push('/videos')} />
                   </View>
                 )}
               </View>
             }
+            keyboardDismissMode="on-drag"
+            keyboardShouldPersistTaps="handled"
             ListEmptyComponent={
-              <EmptyView
-                title="No actors yet"
-                detail={`Films in ${folder}movies/<actor>/ get their actor from the folder. You can also add one on a video’s page.`}
-                action={{ title: 'All videos', onPress: () => router.push('/videos') }}
-              />
+              finding ? (
+                <EmptyView icon="search" title={`Nobody called “${find.trim()}”`} detail="Check the spelling." />
+              ) : (
+                <EmptyView
+                  title="No actors yet"
+                  detail={`Films in ${folder}movies/<actor>/ get their actor from the folder. You can also add one on a video’s page.`}
+                  action={{ title: 'All videos', onPress: () => router.push('/videos') }}
+                />
+              )
             }
           />
         </Animated.View>
@@ -201,7 +225,7 @@ export default function Actors() {
       </View>
     );
   return (
-    <Screen title="Actors" detail={people.length ? people.length.toLocaleString() : undefined} trailing={rescan.button}>
+    <Screen title="Actors" detail={total ? total.toLocaleString() : undefined} trailing={rescan.button}>
       {body}
     </Screen>
   );

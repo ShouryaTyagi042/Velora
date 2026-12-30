@@ -26,6 +26,10 @@ type Props = {
   on?: string;
   /** Beside the web's side navigation. */
   rail?: boolean;
+  /** Something in the header is playing: the cards wait. */
+  still?: boolean;
+  /** How far down it is scrolled. */
+  onScrolled?: (y: number) => void;
 };
 
 /** The narrowest a card may get before a column is dropped, and the fewest columns on a phone. */
@@ -36,7 +40,19 @@ const COLUMNS = {
 };
 
 /** Every video or comic of a list, loading more as it scrolls. The first few on screen play. */
-export function MediaGrid({ kind, layout, list, header, empty, refreshControl, bottomInset = 0, on, rail }: Props) {
+export function MediaGrid({
+  kind,
+  layout,
+  list,
+  header,
+  empty,
+  refreshControl,
+  bottomInset = 0,
+  on,
+  rail,
+  still = false,
+  onScrolled,
+}: Props) {
   const video = kind === 'video';
   const { columns, cardWidth, gap, gutter } = useGrid(COLUMNS[layout][kind], {
     fewest: COLUMNS[layout].fewest,
@@ -46,7 +62,8 @@ export function MediaGrid({ kind, layout, list, header, empty, refreshControl, b
   const large = layout === 'large';
   const { state, items, loadMore, loadingMore, moreError, refetch } = list;
   const box = useRef<Box>(null);
-  const { live, take } = useLiveList('grid', box);
+  const { live: mine, take } = useLiveList('grid', box);
+  const live = mine && !still;
   const y = useRef(0);
   const [front, setFront] = useState<string[]>([]);
   // A FlatList can't be given another one later.
@@ -121,6 +138,7 @@ export function MediaGrid({ kind, layout, list, header, empty, refreshControl, b
           const to = e.nativeEvent.contentOffset.y;
           if (Math.abs(to - y.current) > 1) take();
           y.current = to;
+          onScrolled?.(to);
         }}
         scrollEventThrottle={64}
       />

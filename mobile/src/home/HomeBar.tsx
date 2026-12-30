@@ -5,8 +5,10 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { IconButton } from '@/components/IconButton';
-import { Text } from '@/components/Text';
+import { TextTabs } from '@/components/TextTabs';
 import { motion, palette, radius, scrim, space, useColors, useGutter, useReduceMotion } from '@/theme/theme';
+
+import { HOME_VIEWS, type HomeView } from './views';
 
 const HEIGHT = 52;
 
@@ -15,11 +17,19 @@ export function useHomeBarHeight(): number {
   return useSafeAreaInsets().top + HEIGHT;
 }
 
+type Props = {
+  /** On a bar of its own; otherwise straight on the film. */
+  solid: boolean;
+  view: HomeView;
+  onView: (v: HomeView) => void;
+  onRefresh?: () => void;
+};
+
 /**
- * Over the film: only its buttons. Once the page has scrolled (`solid`): the bar, with the name.
- * One set of buttons throughout, so a press or a screen reader's place is never lost.
+ * The parts of Home, and Settings. One set of buttons throughout, so a press or a screen reader's
+ * place is never lost.
  */
-export function HomeBar({ solid, onRefresh }: { solid: boolean; onRefresh: () => void }) {
+export function HomeBar({ solid, view, onView, onRefresh }: Props) {
   const c = useColors();
   const gutter = useGutter();
   const insets = useSafeAreaInsets();
@@ -39,13 +49,11 @@ export function HomeBar({ solid, onRefresh }: { solid: boolean; onRefresh: () =>
         style={[StyleSheet.absoluteFill, { backgroundColor: c.glassBarFallback }, fade]}
         pointerEvents={solid ? 'auto' : 'none'}
       />
-      <Animated.View style={[styles.name, fade]} pointerEvents="none" aria-hidden={!solid}>
-        <Text variant="title" accessibilityRole="header">
-          Velora
-        </Text>
-      </Animated.View>
+      <View style={styles.tabs} pointerEvents="box-none">
+        <TextTabs tabs={HOME_VIEWS} value={view} onChange={onView} color={solid ? undefined : palette.dark.text} />
+      </View>
       {/* A browser has no pull to refresh. */}
-      {Platform.OS === 'web' && (
+      {Platform.OS === 'web' && onRefresh && (
         <View style={round}>
           <IconButton icon="refresh" label="Refresh" onPress={onRefresh} color={tint} />
         </View>
@@ -59,6 +67,6 @@ export function HomeBar({ solid, onRefresh }: { solid: boolean; onRefresh: () =>
 
 const styles = StyleSheet.create({
   bar: { position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  name: { flex: 1 },
+  tabs: { flex: 1, flexDirection: 'row' },
   button: { borderRadius: radius.pill },
 });

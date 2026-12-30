@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { RefreshControl, ScrollView, StatusBar, StyleSheet, useWindowDimensions, View } from 'react-native';
 
-import { getContinue, listActors, listMedia } from '@/api/media';
+import { getContinue, listActors, listMedia, type ListOptions, type Media } from '@/api/media';
 import { useMediaFolder } from '@/auth/useMediaFolder';
 import { ActorCarousel, ActorRowSkeleton } from '@/components/ActorCard';
 import { EmptyView } from '@/components/EmptyView';
@@ -14,33 +14,84 @@ import { FilmCard } from '@/home/FilmCard';
 import { Hero, HeroSkeleton, useHeroHeight } from '@/home/Hero';
 import { HomeBar, useHomeBarHeight } from '@/home/HomeBar';
 import { useFeatured } from '@/home/useFeatured';
+import { TagsPage } from '@/home/TagsPage';
 import { newest, useSomeActors } from '@/home/useSomeActors';
+import type { HomeView } from '@/home/views';
 import { useActive } from '@/hooks/useActive';
 import { useActorClips } from '@/hooks/useActorClips';
 import { useAsync } from '@/hooks/useAsync';
 import { useRefetchOnReturn } from '@/hooks/useRefetchOnReturn';
+import { Collection } from '@/library/Collection';
 import { LiveScreen, useLive } from '@/live/Live';
+import { useMarks } from '@/marks';
 import { usePreview } from '@/preview/PreviewProvider';
+import { openActors } from '@/nav';
 import { space, useColors, useGutter, useTabInset } from '@/theme/theme';
 
 const RECENT = 12;
 
+/** Empty when it fails too: a server from before there were lists must not cost the rest of Home. */
+const saved = (list: ListOptions['list'], signal: AbortSignal): Promise<Media[]> =>
+  listMedia({ list, sort: 'saved', limit: 2 * RECENT }, { signal }).then(
+    (l) => l.items,
+    () => [],
+  );
+
+/** Home itself, kept as it was left while one of the user's own collections is in front of it. */
 export default function Home() {
+  const c = useColors();
+  const [view, setView] = useState<HomeView>('home');
+  const home = view === 'home';
   return (
-    <LiveScreen>
-      <HomeScreen />
-    </LiveScreen>
+    <View style={[styles.page, { backgroundColor: c.bg }]}>
+      <View style={home ? styles.page : styles.hidden}>
+        <LiveScreen shown={home}>
+          <HomeScreen shown={home} onView={setView} />
+        </LiveScreen>
+      </View>
+      {!home && (
+        <LiveScreen key={view}>
+          <Own view={view} onView={setView} />
+        </LiveScreen>
+      )}
+    </View>
   );
 }
 
-function HomeScreen() {
+function Own({ view, onView }: { view: Exclude<HomeView, 'home'>; onView: (v: HomeView) => void }) {
+  const barHeight = useHomeBarHeight();
+  const tabInset = useTabInset();
+  const favorites = view === 'favorites';
+  return (
+    <View style={[styles.page, { paddingTop: barHeight }]}>
+      {view === 'tags' ? (
+        <TagsPage />
+      ) : (
+        <Collection
+          of={{ list: view }}
+          bottomInset={tabInset}
+          empty={
+            <EmptyView
+              icon={favorites ? 'favorite' : 'later'}
+              title={favorites ? 'No favourites yet' : 'Nothing saved for later'}
+              detail={`Press ${favorites ? 'Favourite' : 'Watch later'} on a video, a comic or a short to keep it here.`}
+            />
+          }
+        />
+      )}
+      <HomeBar solid view={view} onView={onView} />
+    </View>
+  );
+}
+
+function HomeScreen({ shown, onView }: { shown: boolean; onView: (v: HomeView) => void }) {
   const c = useColors();
   const folder = useMediaFolder();
   const gutter = useGutter();
   const tabInset = useTabInset();
   const barHeight = useHomeBarHeight();
   const heroHeight = useHeroHeight();
-  const active = useActive();
+  const active = useActive() && shown;
   const lists = useLive();
   const preview = usePreview();
   const films = useFeatured();
@@ -48,17 +99,21 @@ function HomeScreen() {
   const { clips, refetch: refetchClips } = useActorClips();
   // Who there is, recently added (sorted and limited by the server, on an index), plus Continue.
   const home = useAsync(async (signal) => {
-    const [people, videos, comics, cont] = await Promise.all([
+    const [people, videos, comics, cont, favorites, later] = await Promise.all([
       listActors({ signal }),
       listMedia({ kind: 'video', sort: 'recent', limit: RECENT }, { signal }),
       listMedia({ kind: 'comic', sort: 'recent', limit: RECENT }, { signal }),
       getContinue({ signal }),
+      saved('favorites', signal),
+      saved('watch-later', signal),
     ]);
     return {
       people: people.items,
       newActors: newest(people.items),
       videos: videos.items,
       comics: comics.items,
+      favorites,
+      later,
       ...cont,
     };
   }, []);
@@ -94,6 +149,15 @@ function HomeScreen() {
   };
 
   const data = state.data;
+  const marks = useMarks();
+  const rowOf = (mark: 'favorite' | 'watchLater', kind: Media['kind']) =>
+    (mark === 'favorite' ? data?.favorites : data?.later)?.filter(
+      (m) => m.kind === kind && marks.get(m.id)?.[mark] !== false,
+    ) ?? [];
+  const savedRow = (title: string, items: Media[], view: HomeView) =>
+    items.length > 0 && (
+      <MediaCarousel title={title} items={items} action={{ title: 'See all', onPress: () => onView(view) }} />
+    );
   const failed = state.status === 'error' && !data;
   const empty = data && data.videos.length === 0 && data.comics.length === 0;
   const film = !failed && !empty && (top !== undefined || pending);
@@ -125,7 +189,7 @@ function HomeScreen() {
         ]}
         onScroll={(e) => {
           look({ y: e.nativeEvent.contentOffset.y });
-          lists?.pageMoved();
+          lists?.pageMoved(e);
         }}
         scrollEventThrottle={32}
         refreshControl={
@@ -153,11 +217,12 @@ function HomeScreen() {
                     <IconButton icon="shuffle" label="Show other actors" onPress={actors.shuffle} color={c.textMuted} />
                   )
                 }
-                action={{ title: 'See all', onPress: () => router.navigate('/actors') }}
+                action={{ title: 'See all', onPress: () => openActors('name') }}
                 clips={clips}
               />
             )}
             {data.watching.length > 0 && <MediaCarousel title="Continue watching" items={data.watching} resume />}
+            {savedRow('Watch later', rowOf('watchLater', 'video'), 'watch-later')}
             {data.videos.length > 0 && (
               <MediaCarousel
                 title="Recently added"
@@ -173,10 +238,18 @@ function HomeScreen() {
                 onLayout={(e) => look({ card: e.nativeEvent.layout })}
               />
             )}
+            {savedRow('Favourites', rowOf('favorite', 'video'), 'favorites')}
             {data.newActors.length > 0 && (
-              <ActorCarousel title="Recently added actors" actors={data.newActors} clips={clips} />
+              <ActorCarousel
+                title="Recently added actors"
+                actors={data.newActors}
+                clips={clips}
+                action={{ title: 'See all', onPress: () => openActors('recent') }}
+              />
             )}
             {data.reading.length > 0 && <MediaCarousel title="Continue reading" items={data.reading} resume />}
+            {savedRow('Read later', rowOf('watchLater', 'comic'), 'watch-later')}
+            {savedRow('Favourite comics', rowOf('favorite', 'comic'), 'favorites')}
             {data.comics.length > 0 && (
               <MediaCarousel
                 title="New comics"
@@ -207,13 +280,14 @@ function HomeScreen() {
     <View style={[styles.page, { backgroundColor: c.bg }]}>
       {active && !solid && <StatusBar barStyle="light-content" />}
       {body}
-      <HomeBar solid={solid} onRefresh={refresh} />
+      <HomeBar solid={solid} view="home" onView={onView} onRefresh={refresh} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   page: { flex: 1 },
+  hidden: { display: 'none' },
   content: { gap: space.xl },
   skeleton: { gap: space.lg },
   skeletonRow: { flexDirection: 'row', gap: space.md, overflow: 'hidden' },

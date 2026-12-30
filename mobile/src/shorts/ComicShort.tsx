@@ -10,6 +10,8 @@ import { haptic } from '@/haptics';
 import { openDetails, readComic } from '@/nav';
 import { hitTarget, palette, radius, scrim, space } from '@/theme/theme';
 
+import { Rail, RAIL_SPACE } from './Rail';
+
 const c = palette.dark;
 const PAGE_MS = 4000;
 
@@ -87,6 +89,7 @@ export function ComicShort({ item, active, height, topInset, bottomInset }: Prop
           style={styles.cta}
         />
       </View>
+      <Rail item={item} bottom={bottomInset + space.lg} />
     </View>
   );
 }
@@ -102,8 +105,10 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    paddingHorizontal: space.lg,
-    paddingTop: space.xxl * 2,
+    paddingLeft: space.lg,
+    paddingRight: RAIL_SPACE + space.md,
+    // Taller than on films: pages are often white behind the title.
+    paddingTop: space.xxl * 4,
     gap: space.xs,
   },
   title: { alignSelf: 'flex-start' },

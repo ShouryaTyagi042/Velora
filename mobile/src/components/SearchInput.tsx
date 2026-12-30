@@ -5,12 +5,20 @@ import { hitTarget, radius, space, typography, useColors } from '@/theme/theme';
 import { Icon } from './Icon';
 import { IconButton } from './IconButton';
 
-type Props = { value: string; onChange: (v: string) => void; placeholder: string };
+type Props = {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder: string;
+  onSubmit?: () => void;
+  capitalize?: 'none' | 'words' | 'sentences';
+  /** On a sheet, which has the field's usual colour itself. */
+  raised?: boolean;
+};
 
-export function SearchInput({ value, onChange, placeholder }: Props) {
+export function SearchInput({ value, onChange, placeholder, onSubmit, capitalize = 'none', raised }: Props) {
   const c = useColors();
   return (
-    <View style={[styles.field, { backgroundColor: c.surface }]}>
+    <View style={[styles.field, { backgroundColor: raised ? c.surfaceAlt : c.surface }]}>
       <Icon name="search" color={c.textMuted} />
       <TextInput
         value={value}
@@ -18,8 +26,10 @@ export function SearchInput({ value, onChange, placeholder }: Props) {
         placeholder={placeholder}
         placeholderTextColor={c.textMuted}
         autoCorrect={false}
-        autoCapitalize="none"
-        returnKeyType="search"
+        autoCapitalize={capitalize}
+        returnKeyType={onSubmit ? 'done' : 'search'}
+        onSubmitEditing={onSubmit}
+        submitBehavior={onSubmit ? 'submit' : undefined}
         accessibilityLabel={placeholder}
         style={[typography.body, styles.input, { color: c.text }]}
       />

@@ -15,6 +15,9 @@ const PAGE_MS = 3500;
 const FIRST_MS = 600;
 const FADE_MS = 400;
 
+/** A film with something to play: its own clips, or the long-press montage until they are cut. */
+export const hasClips = (m: Media) => !!m.video && ((m.video.clipCount ?? 0) > 0 || m.video.hasPreview);
+
 /** What a card shows while its list is live: clips of a film, or the first pages of a comic. */
 export function MediaLoop({ media }: { media: Media }) {
   const { id, version } = media;

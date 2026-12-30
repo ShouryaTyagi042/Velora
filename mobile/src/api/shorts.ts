@@ -1,6 +1,9 @@
 import { baseUrl, getJSON, query, type RequestOptions } from './client';
 
-export type VideoShortItem = {
+/** Missing fields: no, or an older server. */
+type Shared = { actors?: string[]; favorite?: boolean; watchLater?: boolean };
+
+export type VideoShortItem = Shared & {
   kind: 'video';
   mediaId: string;
   title: string;
@@ -12,7 +15,7 @@ export type VideoShortItem = {
   durationMs: number;
 };
 
-export type ComicShortItem = {
+export type ComicShortItem = Shared & {
   kind: 'comic';
   mediaId: string;
   title: string;

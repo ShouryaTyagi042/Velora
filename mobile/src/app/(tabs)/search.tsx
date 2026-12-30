@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { useRef, useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
@@ -13,15 +12,34 @@ import { Screen } from '@/components/Screen';
 import { SearchInput } from '@/components/SearchInput';
 import { SectionHeader } from '@/components/SectionHeader';
 import { CardGridSkeleton } from '@/components/Skeleton';
+import { TagLinks } from '@/components/TagLinks';
 import { Text } from '@/components/Text';
 import { MAX_LIVE, useActorClips } from '@/hooks/useActorClips';
 import { useActors } from '@/hooks/useActors';
 import { useAsync } from '@/hooks/useAsync';
 import { useDebounced } from '@/hooks/useDebounced';
+import { useTags } from '@/hooks/useTags';
+import { matching } from '@/library/match';
 import { LiveScreen, useLive, useLiveList, type Box } from '@/live/Live';
+import { openActors } from '@/nav';
 import { space, useGrid, useGutter, useTabInset } from '@/theme/theme';
 
 const LIMIT = 60;
+/** A row to scroll sideways through; the Actors tab has everyone. */
+const PEOPLE = 20;
+
+function Tags({ names }: { names: string[] }) {
+  const gutter = useGutter();
+  if (names.length === 0) return null;
+  return (
+    <View>
+      <SectionHeader title="Tags" />
+      <View style={{ paddingHorizontal: gutter }}>
+        <TagLinks names={names} />
+      </View>
+    </View>
+  );
+}
 
 /** Before a word is typed: ways in. */
 function Browse() {
@@ -29,6 +47,8 @@ function Browse() {
   const binned = useBinned();
   const { actors, state, refetch } = useActors();
   const { clips } = useActorClips();
+  const { tags } = useTags();
+  const busiest = [...(actors ?? [])].sort((a, b) => b.videoCount - a.videoCount).slice(0, PEOPLE);
   const recent = useAsync(
     async (signal) => {
       const [videos, comics] = await Promise.all([
@@ -61,11 +81,12 @@ function Browse() {
       {actors.length > 0 && (
         <ActorCarousel
           title="Browse actors"
-          actors={actors}
+          actors={busiest}
           clips={clips}
-          action={{ title: 'See all', onPress: () => router.navigate('/actors') }}
+          action={{ title: 'See all', onPress: () => openActors('name') }}
         />
       )}
+      <Tags names={tags?.map((t) => t.name) ?? []} />
       {videos.length > 0 && <MediaCarousel title="Recently added" items={videos} />}
       {comics.length > 0 && <MediaCarousel title="Comics" items={comics} />}
     </>
@@ -125,6 +146,7 @@ function Search() {
   const q = useDebounced(text.trim(), 250);
   const binned = useBinned();
   const { actors } = useActors();
+  const { tags } = useTags();
   const { state, refetch } = useAsync(
     async (signal) => ({
       q,
@@ -132,14 +154,15 @@ function Search() {
     }),
     [q, binned.restores],
   );
-  const people = actors?.filter((a) => a.name.toLowerCase().includes(q.toLowerCase())) ?? [];
+  const people = matching(actors ?? [], q);
+  const named = matching(tags ?? [], q).map((t) => t.name);
   const found = state.data?.q === q ? state.data.items.filter((m) => !binned.ids.has(m.id)) : undefined;
 
   let body: ReactNode;
   if (!q) body = <Browse />;
   else if (state.status === 'error' && !found) body = <ErrorView error={state.error} onRetry={refetch} />;
   else if (!found) body = <CardGridSkeleton {...grid} aspect={16 / 9} />;
-  else if (people.length + found.length === 0)
+  else if (people.length + named.length + found.length === 0)
     body = (
       <EmptyView
         icon="search"
@@ -151,6 +174,7 @@ function Search() {
     body = (
       <>
         {people.length > 0 && <ActorCarousel title="Actors" actors={people} clips={clips} />}
+        <Tags names={named} />
         <Results title="Videos" items={found.filter((m) => m.kind === 'video')} minCard={250} />
         <Results title="Comics" items={found.filter((m) => m.kind === 'comic')} minCard={150} />
         {!!state.data?.nextCursor && (
@@ -164,7 +188,7 @@ function Search() {
   return (
     <Screen title="Search">
       <View style={{ paddingHorizontal: gutter, paddingBottom: space.md }}>
-        <SearchInput value={text} onChange={setText} placeholder="Titles and actors" />
+        <SearchInput value={text} onChange={setText} placeholder="Titles, actors and tags" />
       </View>
       <ScrollView
         contentContainerStyle={[styles.content, { paddingBottom: tabInset + space.xxl }]}

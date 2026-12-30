@@ -8,6 +8,13 @@ export function close() {
 
 export const openActor = (name: string) => router.push({ pathname: '/actor/[name]', params: { name } });
 
+export type ActorOrder = 'name' | 'count' | 'recent';
+
+/** The Actors tab, in this order. */
+export const openActors = (order: ActorOrder) => router.navigate({ pathname: '/actors', params: { order } });
+
+export const openTag = (name: string) => router.push({ pathname: '/tag/[name]', params: { name } });
+
 export const openDetails = (id: string) => router.push({ pathname: '/media/[id]', params: { id } });
 
 /** Without `at` the player picks up where the user left off; pass 0 to start over. */

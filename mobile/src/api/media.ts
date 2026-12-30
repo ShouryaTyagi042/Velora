@@ -15,6 +15,10 @@ export type Media = {
   addedAt: string; // RFC 3339
   actors?: ActorTag[];
   comic?: { pageCount: number };
+  /** The user’s own categories, by name. */
+  tags?: string[];
+  favorite?: boolean;
+  watchLater?: boolean;
   video?: VideoMeta;
   /** ffprobe couldn't read this file (corrupt or an unsupported container). */
   unreadable?: boolean;
@@ -52,11 +56,14 @@ export type Storyboard = {
 
 /** `total` counts every page and comes with the first one only. */
 export type MediaList = { items: Media[]; nextCursor?: string; total?: number };
-export type MediaSort = 'title' | 'recent' | 'duration' | 'played';
+export type MediaSort = 'title' | 'recent' | 'duration' | 'played' | 'saved' | 'random';
 export type ListOptions = {
   kind?: MediaKind;
   actor?: string;
-  /** Part of a title or of an actor's name. */
+  tag?: string;
+  /** Only what is on it. Sort `saved` (last put on it first) needs one. */
+  list?: 'favorites' | 'watch-later';
+  /** Part of a title, of an actor's name or of a tag. */
   q?: string;
   sort?: MediaSort;
   limit?: number;
@@ -65,7 +72,7 @@ export type ListOptions = {
 
 export const listMedia = (o: ListOptions = {}, r?: RequestOptions) =>
   getJSON<MediaList>(
-    `/api/media${query({ kind: o.kind, actor: o.actor, q: o.q, sort: o.sort, limit: o.limit, after: o.after })}`,
+    `/api/media${query({ kind: o.kind, actor: o.actor, tag: o.tag, list: o.list, q: o.q, sort: o.sort, limit: o.limit, after: o.after })}`,
     r,
   );
 
@@ -80,12 +87,50 @@ export type Actor = {
   /** When their first video was added; missing from an older server. */
   addedAt?: string;
   /** The video whose thumbnail stands for them; missing until one has a thumbnail. */
-  portrait?: { mediaId: string; version: string };
+  portrait?: Picture;
+  /** The user chose it, rather than the server. */
+  portraitChosen?: boolean;
 };
 
-export const portraitUrl = (a: Actor) =>
-  a.portrait &&
-  `${baseUrl}/api/media/${encodeURIComponent(a.portrait.mediaId)}/thumbnail?v=${encodeURIComponent(a.portrait.version)}`;
+/** An item whose thumbnail stands for something else. */
+type Picture = { mediaId: string; version: string };
+
+const pictureUrl = (p: Picture) =>
+  `${baseUrl}/api/media/${encodeURIComponent(p.mediaId)}/thumbnail?v=${encodeURIComponent(p.version)}`;
+
+export const portraitUrl = (a: Actor) => a.portrait && pictureUrl(a.portrait);
+
+const portraitPath = (name: string) => `/api/actors/${encodeURIComponent(name)}/portrait`;
+
+/** Makes a video's thumbnail stand for an actor in it, everywhere. */
+export const setPortrait = (name: string, mediaId: string) => sendJSON<void>('PUT', portraitPath(name), { mediaId });
+
+/** Lets the server choose again. */
+export const clearPortrait = (name: string) => sendJSON<void>('DELETE', portraitPath(name));
+
+/** `cover`: the newest item with the tag that has a picture. */
+export type Tag = { name: string; count: number; cover?: Picture };
+
+export const tagCoverUrl = (t: Tag) => t.cover && pictureUrl(t.cover);
+
+export const listTags = (r?: RequestOptions) => getJSON<{ items: Tag[] }>('/api/tags', r);
+
+/** Joins an existing tag of that name in any case. Idempotent. */
+export const addTag = (id: string, name: string) =>
+  sendJSON<Media>('POST', `/api/media/${encodeURIComponent(id)}/tags`, { name });
+
+export const removeTag = (id: string, name: string) =>
+  sendJSON<void>('DELETE', `/api/media/${encodeURIComponent(id)}/tags/${encodeURIComponent(name)}`);
+
+/** The two lists something can be put on, as its fields are called. */
+export type Mark = 'favorite' | 'watchLater';
+
+/** Use setMark from '@/marks', which also tells every open screen. */
+export const setSaved = (id: string, mark: Mark, on: boolean) =>
+  sendJSON<void>(
+    on ? 'PUT' : 'DELETE',
+    `/api/media/${encodeURIComponent(id)}/${mark === 'favorite' ? 'favorite' : 'watch-later'}`,
+  );
 
 export const listActors = (r?: RequestOptions) => getJSON<{ items: Actor[] }>('/api/actors', r);
 

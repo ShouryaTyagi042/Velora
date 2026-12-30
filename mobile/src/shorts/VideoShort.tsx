@@ -5,12 +5,13 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { authedSource } from '@/api/client';
 import { absolute, type VideoShortItem } from '@/api/shorts';
 import { Button } from '@/components/Button';
-import { IconButton } from '@/components/IconButton';
-import { Surface } from '@/components/Surface';
 import { Text } from '@/components/Text';
 import { haptic } from '@/haptics';
 import { openDetails, playVideo } from '@/nav';
-import { fill, palette, radius, scrim, space } from '@/theme/theme';
+import { fill, palette, scrim, space } from '@/theme/theme';
+
+import { Rail, RAIL_SPACE } from './Rail';
+import { Who } from './Who';
 
 const c = palette.dark;
 
@@ -64,34 +65,25 @@ export function VideoShort({ item, player, height, muted, onToggleMute, bottomIn
               {item.title}
             </Text>
           </Pressable>
+          <Who names={item.actors} />
           <Button title="Watch from here" icon="play" onPress={fromHere} dark />
         </View>
-        <Surface role="control" dark style={styles.mute}>
-          <IconButton
-            icon={muted ? 'mute' : 'sound'}
-            label={muted ? 'Turn sound on' : 'Turn sound off'}
-            onPress={onToggleMute}
-            color={c.text}
-          />
-        </Surface>
       </View>
+      <Rail item={item} bottom={bottomInset + space.lg} sound={{ muted, onToggle: onToggleMute }} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: { width: '100%', backgroundColor: c.bg, overflow: 'hidden' },
-  caption: { flex: 1, alignItems: 'flex-start', gap: space.md },
+  caption: { alignItems: 'flex-start', gap: space.sm },
   bottom: {
     position: 'absolute',
     left: 0,
     right: 0,
     bottom: 0,
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    paddingHorizontal: space.lg,
+    paddingLeft: space.lg,
+    paddingRight: RAIL_SPACE + space.md,
     paddingTop: space.xxl * 2,
-    gap: space.md,
   },
-  mute: { borderRadius: radius.pill },
 });
