@@ -24,6 +24,8 @@ type Live = {
   playing: boolean;
   /** This list is being scrolled. */
   take: (id: string) => void;
+  /** The page's own film was asked for: no row holds the screen for itself any more. */
+  letGo: () => void;
   /** The page is being scrolled: its onScroll. At its end the last row plays, or it might never. */
   pageMoved: (e: Scrolled) => void;
   join: (id: string, box: RefObject<Box | null>) => () => void;
@@ -123,6 +125,10 @@ function Lists({ children, shown }: { children: ReactNode; shown: boolean }) {
     },
     [stopPreview],
   );
+  const letGo = useCallback(() => {
+    setNow((cur) => (cur.byHand ? { ...cur, byHand: false } : cur));
+    stopPreview?.();
+  }, [stopPreview]);
   const pageMoved = useCallback(
     ({ nativeEvent: n }: Scrolled) => {
       atEnd.current = n.contentOffset.y + n.layoutMeasurement.height > n.contentSize.height - END;
@@ -143,7 +149,10 @@ function Lists({ children, shown }: { children: ReactNode; shown: boolean }) {
     [look],
   );
 
-  const value = useMemo(() => ({ ...now, playing, take, pageMoved, join }), [now, playing, take, pageMoved, join]);
+  const value = useMemo(
+    () => ({ ...now, playing, take, letGo, pageMoved, join }),
+    [now, playing, take, letGo, pageMoved, join],
+  );
   return <LiveContext.Provider value={value}>{children}</LiveContext.Provider>;
 }
 

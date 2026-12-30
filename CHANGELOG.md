@@ -13,6 +13,17 @@ say what to do.
 
 ### Added
 
+- Video details: "Set as cover", beside the actors, makes the video the one that plays on an actor's
+  page. Their picture stays as it is: `keepPicture` in `PUT /api/actors/{name}/portrait`, `picture` in
+  `GET /api/actors`. Migration 0019 adds one nullable column to `actor_portraits`.
+- Player: a button locks the rotation the way the phone is held, and lets it go again. It holds for the
+  next video too, and also shows when turning the picture by its own button has locked it.
+- Player: an "i" at the top right offers the video's details and Home.
+- **A cover video per tag.** A tag's page opens with it playing at the top, as an actor's does, and the
+  button at the top right chooses it from the tag's videos; until then it is the newest item. The
+  front tiles of the Tags tab play too. `PUT|DELETE /api/tags/{name}/cover`, `coverChosen` in
+  `GET /api/tags`. Migration 0018 adds one nullable column to `tags` and changes no existing row.
+- Choosing an actor's or a tag's video: hold one to watch it, then press "Set as cover" on it.
 - **Set as face**: pause a video and press it to make that frame an actor's picture, everywhere they
   appear. The clips on their page still come from the video chosen there. `PUT|DELETE|GET
   /api/actors/{name}/face`, `faceVersion` in `GET /api/actors`. Migration 0017 adds the table
@@ -144,7 +155,12 @@ say what to do.
 
 ### Fixed
 
-- iOS 26: a tag's page and All videos started underneath the header. They now begin below it.
+- Home: showing another film, at the top or under "Something to watch", stood still on a picture before
+  it played. The film before now plays on until the new one moves, and one fades into the other.
+- iPhone, sideways: the player's controls could end up under the notch. The player now measures the
+  safe area itself instead of taking it from the upright page underneath.
+- iOS 26: All videos started underneath the header, and so did a tag's page. All videos now begins
+  below it; a tag's page has no header any more.
 - Long titles on a video's page stop after two lines; File details has the whole title.
 - iPhone: the tab bar covered the last row on Home, Videos, Comics and Search. Those pages now end
   above it.

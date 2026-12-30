@@ -1,6 +1,6 @@
 import { useEventListener } from 'expo';
 import { Image } from 'expo-image';
-import { router, Stack } from 'expo-router';
+import { router } from 'expo-router';
 import { useVideoPlayer, VideoView, type VideoPlayer } from 'expo-video';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -33,11 +33,12 @@ import { fill, hitTarget, motion, palette, radius, scrim, space } from '@/theme/
 
 import { EndCard } from './EndCard';
 import { FacePanel } from './FacePanel';
+import { GoPanel } from './GoPanel';
 import { OptionsPanel } from './OptionsPanel';
 import { PlayerError } from './PlayerError';
 import { SeekThumbnail, seekThumbnailWidth } from './SeekThumbnail';
 import { TapLayer } from './TapLayer';
-import { useFullscreen } from './useFullscreen';
+import type { Fullscreen } from './useFullscreen';
 
 const HIDE_AFTER_MS = 3000;
 export const SKIP_S = 10;
@@ -68,9 +69,10 @@ type Props = {
   onRetry: (at: number) => void;
   tuning: Tuning;
   onTune: (t: Tuning) => void;
+  full: Fullscreen;
 };
 
-export function Player({ media, start, next, onRetry, tuning, onTune }: Props) {
+export function Player({ media, start, next, onRetry, tuning, onTune, full }: Props) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const player = useVideoPlayer(authedSource(streamUrl(media.id)), (p) => {
@@ -126,6 +128,8 @@ export function Player({ media, start, next, onRetry, tuning, onTune }: Props) {
   const [activity, setActivity] = useState(0);
   const [scrub, setScrub] = useState<number | null>(null);
   const [options, setOptions] = useState(false);
+  /** Choosing where to go from here. */
+  const [going, setGoing] = useState(false);
   /** Choosing whose face the frame at this time is. */
   const [face, setFace] = useState<number>();
 
@@ -137,7 +141,7 @@ export function Player({ media, start, next, onRetry, tuning, onTune }: Props) {
     if (sheetUri) Image.prefetch(sheetUri, { cachePolicy: 'memory-disk', headers: authHeaders() }).catch(() => {}); // dragging tries again
   }, [sheetUri]);
   const spoken = useScreenReader();
-  const pinned = !s.playing || scrub !== null || options || face !== undefined || ended || spoken;
+  const pinned = !s.playing || scrub !== null || options || going || face !== undefined || ended || spoken;
   useEffect(() => {
     if (!visible || pinned) return;
     const t = setTimeout(() => setVisible(false), HIDE_AFTER_MS);
@@ -198,7 +202,6 @@ export function Player({ media, start, next, onRetry, tuning, onTune }: Props) {
     setSoundOf(player, volume, muted);
   };
   const [remaining, setRemaining] = useState(false);
-  const full = useFullscreen();
 
   const playNext = () => next && router.setParams({ id: next.id, at: undefined });
 
@@ -207,10 +210,11 @@ export function Player({ media, start, next, onRetry, tuning, onTune }: Props) {
     if (key === 'Escape') {
       if (face !== undefined) setFace(undefined);
       else if (options) setOptions(false);
+      else if (going) setGoing(false);
       else close();
       return true;
     }
-    if (options || face !== undefined) return false;
+    if (options || going || face !== undefined) return false;
     const volume = (d: number) => changeSound(Math.min(Math.max(sound.volume + d, 0), 1), false);
     if (key === ' ' || key === 'k') toggle();
     else if (key === 'ArrowLeft' || key === 'j') skipLoud(-SKIP_S);
@@ -238,7 +242,6 @@ export function Player({ media, start, next, onRetry, tuning, onTune }: Props) {
   const actor = media.actors?.[0]?.name;
   return (
     <View style={[styles.root, !visible && web && styles.noCursor]} onPointerMove={web ? touch : undefined}>
-      <Stack.Screen options={{ orientation: full.orientation }} />
       <StatusBar hidden={!visible} barStyle="light-content" />
       <VideoView player={player} style={fill} contentFit="contain" nativeControls={false} />
       <TapLayer
@@ -340,6 +343,7 @@ export function Player({ media, start, next, onRetry, tuning, onTune }: Props) {
                 color={c.text}
               />
             )}
+            <IconButton icon="info" label="Video details or Home" onPress={() => setGoing(true)} color={c.text} />
           </View>
 
           <View pointerEvents="box-none" style={[styles.bottom, side, { paddingBottom: insets.bottom + space.sm }]}>
@@ -416,6 +420,18 @@ export function Player({ media, start, next, onRetry, tuning, onTune }: Props) {
                 onPress={() => setOptions(true)}
                 color={c.text}
               />
+              {!web && (
+                <IconButton
+                  icon={full.locked ? 'rotationLocked' : 'lockRotation'}
+                  label={full.locked ? 'Unlock rotation' : 'Lock rotation'}
+                  onPress={() => {
+                    haptic.tap();
+                    full.toggleLock();
+                    touch();
+                  }}
+                  color={full.locked ? c.accent : c.text}
+                />
+              )}
               <IconButton
                 icon={web ? (full.active ? 'exitFullscreen' : 'fullscreen') : 'rotate'}
                 label={full.label}
@@ -437,6 +453,15 @@ export function Player({ media, start, next, onRetry, tuning, onTune }: Props) {
           actors={media.actors}
           onClose={() => {
             setFace(undefined);
+            touch();
+          }}
+        />
+      )}
+      {going && (
+        <GoPanel
+          mediaId={media.id}
+          onClose={() => {
+            setGoing(false);
             touch();
           }}
         />

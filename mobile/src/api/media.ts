@@ -88,24 +88,27 @@ export type Actor = {
   addedAt?: string;
   /** The video whose thumbnail stands for them; missing until one has a thumbnail. */
   portrait?: Picture;
-  /** The user chose it, rather than the server. */
+  /** The video whose thumbnail is still their picture, when `portrait` was chosen only to play on their page. */
+  picture?: Picture;
+  /** The user chose `portrait`, rather than the server. */
   portraitChosen?: boolean;
   /** A frame of a video the user chose as their picture. `portrait` then only says whose clips play. */
   faceVersion?: string;
 };
 
 /** An item whose thumbnail stands for something else. */
-type Picture = { mediaId: string; version: string };
+export type Picture = { mediaId: string; version: string };
 
 const pictureUrl = (p: Picture) =>
   `${baseUrl}/api/media/${encodeURIComponent(p.mediaId)}/thumbnail?v=${encodeURIComponent(p.version)}`;
 
 const facePath = (name: string) => `/api/actors/${encodeURIComponent(name)}/face`;
 
-export const portraitUrl = (a: Actor) =>
-  a.faceVersion
-    ? `${baseUrl}${facePath(a.name)}?v=${encodeURIComponent(a.faceVersion)}`
-    : a.portrait && pictureUrl(a.portrait);
+export const portraitUrl = (a: Actor) => {
+  if (a.faceVersion) return `${baseUrl}${facePath(a.name)}?v=${encodeURIComponent(a.faceVersion)}`;
+  const from = a.picture ?? a.portrait;
+  return from && pictureUrl(from);
+};
 
 /** Makes the frame at a position of a video the picture of an actor in it, everywhere. */
 export const setFace = (name: string, mediaId: string, positionMs: number) =>
@@ -116,14 +119,26 @@ export const clearFace = (name: string) => sendJSON<void>('DELETE', facePath(nam
 
 const portraitPath = (name: string) => `/api/actors/${encodeURIComponent(name)}/portrait`;
 
-/** Makes a video's thumbnail stand for an actor in it, everywhere. */
+/** Makes a video play on the page of an actor in it, and its thumbnail their picture. */
 export const setPortrait = (name: string, mediaId: string) => sendJSON<void>('PUT', portraitPath(name), { mediaId });
+
+/** Makes a video play on the page of an actor in it. Their picture stays as it is. */
+export const setCoverVideo = (name: string, mediaId: string) =>
+  sendJSON<void>('PUT', portraitPath(name), { mediaId, keepPicture: true });
 
 /** Lets the server choose again. */
 export const clearPortrait = (name: string) => sendJSON<void>('DELETE', portraitPath(name));
 
-/** `cover`: the newest item with the tag that has a picture. */
-export type Tag = { name: string; count: number; cover?: Picture };
+/** `cover`: the video the user chose for it, or the newest item with the tag that has a picture. */
+export type Tag = { name: string; count: number; cover?: Picture; coverChosen?: boolean };
+
+const coverPath = (name: string) => `/api/tags/${encodeURIComponent(name)}/cover`;
+
+/** Makes a video stand for a tag it has. */
+export const setTagCover = (name: string, mediaId: string) => sendJSON<void>('PUT', coverPath(name), { mediaId });
+
+/** Back to the newest item. */
+export const clearTagCover = (name: string) => sendJSON<void>('DELETE', coverPath(name));
 
 export const tagCoverUrl = (t: Tag) => t.cover && pictureUrl(t.cover);
 

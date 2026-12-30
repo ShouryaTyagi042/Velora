@@ -131,6 +131,11 @@ function HomeScreen({ shown, onView }: { shown: boolean; onView: (v: HomeView) =
     home.refresh();
   };
 
+  const shuffle = (place: 'top' | 'card') => {
+    lists?.letGo(); // or the new one would wait, still, for a row that was scrolled by hand
+    films.another(place);
+  };
+
   // What the page is scrolled to. Kept as the answers that matter, so scrolling renders nothing
   // until one of them changes.
   const [at, setAt] = useState({ bar: false, hero: true, card: false });
@@ -196,12 +201,7 @@ function HomeScreen({ shown, onView }: { shown: boolean; onView: (v: HomeView) =
           <RefreshControl refreshing={home.refreshing} onRefresh={refresh} progressViewOffset={barHeight} />
         }>
         {top ? (
-          <Hero
-            key={top.clipUrl}
-            item={top}
-            active={active && at.hero && !lists?.byHand}
-            onShuffle={() => films.another('top')}
-          />
+          <Hero item={top} active={active && at.hero && !lists?.byHand} onShuffle={() => shuffle('top')} />
         ) : (
           pending && <HeroSkeleton />
         )}
@@ -234,7 +234,7 @@ function HomeScreen({ shown, onView }: { shown: boolean; onView: (v: HomeView) =
               <FilmCard
                 item={card}
                 active={at.card && !!lists?.playing && !lists.byHand}
-                onShuffle={() => films.another('card')}
+                onShuffle={() => shuffle('card')}
                 onLayout={(e) => look({ card: e.nativeEvent.layout })}
               />
             )}

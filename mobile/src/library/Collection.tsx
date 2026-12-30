@@ -25,6 +25,8 @@ const ACTOR: SortOption<Order> = { value: 'actor', label: 'By actor' };
 type Props = {
   /** What it holds. */
   of: Pick<ListOptions, 'list' | 'tag'>;
+  /** Over it all, scrolling with it, and playing before the cards do: see useTopPicture. */
+  top?: { element: ReactElement; still: boolean; onScrolled: (y: number) => void; toTop: () => void };
   empty: ReactElement;
   bottomInset: number;
   /** Beside the web's side navigation. */
@@ -32,7 +34,7 @@ type Props = {
 };
 
 /** Videos and comics that belong together: one kind at a time, since their pictures differ in shape. */
-export function Collection({ of, empty, bottomInset, rail }: Props) {
+export function Collection({ of, top, empty, bottomInset, rail }: Props) {
   const gutter = useGutter();
   const { videoLayout, setVideoLayout, comicLayout, setComicLayout } = useSettings();
   const [sort, setSort] = useState<Order>(of.list ? 'saved' : 'recent');
@@ -69,12 +71,15 @@ export function Collection({ of, empty, bottomInset, rail }: Props) {
       }}
     />
   );
-  const header = list.total ? (
+  const bar = list.total ? (
     <View style={[styles.bar, { paddingLeft: gutter, paddingRight: byActor ? gutter : gutter - space.md }]}>
       {both ? (
         <TextTabs
           value={kind}
-          onChange={setPicked}
+          onChange={(k) => {
+            setPicked(k);
+            top?.toTop(); // another grid starts from the top
+          }}
           tabs={[
             { value: 'video', label: `Videos ${videos.total}` },
             { value: 'comic', label: `Comics ${comics.total}` },
@@ -90,12 +95,23 @@ export function Collection({ of, empty, bottomInset, rail }: Props) {
         {!byActor && (
           <LayoutMenu
             value={kind === 'video' ? videoLayout : comicLayout}
-            onChange={kind === 'video' ? setVideoLayout : setComicLayout}
+            onChange={(to) => {
+              (video ? setVideoLayout : setComicLayout)(to);
+              top?.toTop();
+            }}
           />
         )}
       </View>
     </View>
   ) : undefined;
+  const header = top ? (
+    <View>
+      {top.element}
+      {bar && <View style={styles.below}>{bar}</View>}
+    </View>
+  ) : (
+    bar
+  );
   if (byActor && videos.items?.length)
     return <ByActor list={videos} header={header} refreshControl={refreshControl} bottomInset={bottomInset} />;
   return (
@@ -108,12 +124,15 @@ export function Collection({ of, empty, bottomInset, rail }: Props) {
       bottomInset={bottomInset}
       refreshControl={refreshControl}
       header={header}
+      still={top?.still}
+      onScrolled={top?.onScrolled}
       empty={empty}
     />
   );
 }
 
 const styles = StyleSheet.create({
+  below: { marginTop: space.md },
   bar: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginBottom: -space.md },
   end: { flexDirection: 'row', alignItems: 'center', gap: space.xs, marginLeft: 'auto' },
 });

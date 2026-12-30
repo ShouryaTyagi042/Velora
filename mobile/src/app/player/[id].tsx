@@ -1,7 +1,7 @@
-import { useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { getMedia, listMedia, type Media } from '@/api/media';
 import { ErrorView } from '@/components/ErrorView';
@@ -10,6 +10,7 @@ import { Loading } from '@/components/Loading';
 import { useAsync } from '@/hooks/useAsync';
 import { close } from '@/nav';
 import { Player, type Tuning } from '@/player/Player';
+import { useFullscreen } from '@/player/useFullscreen';
 import { resumePoint } from '@/progress/resume';
 import { palette } from '@/theme/theme';
 
@@ -25,10 +26,23 @@ async function findNext(m: Media, signal: AbortSignal): Promise<Media | undefine
 }
 
 /**
+ * With a provider of its own: the app's sits on the page underneath, which this one covers and which
+ * doesn't turn with the phone, so it would never say where the notch is sideways.
+ */
+export default function PlayerRoute() {
+  return (
+    <SafeAreaProvider style={styles.root}>
+      <Film />
+    </SafeAreaProvider>
+  );
+}
+
+/**
  * Loads the film and where to start, then hands over to the player. `at` (seconds) wins; without
  * it the film resumes where the user left off.
  */
-export default function PlayerRoute() {
+function Film() {
+  const full = useFullscreen(); // here, so that a locked rotation holds for the next film too
   const { id, at } = useLocalSearchParams<{ id: string; at?: string }>();
   const { state, refetch } = useAsync(
     async (signal) => {
@@ -58,15 +72,19 @@ export default function PlayerRoute() {
   }
   const again = retry?.id === id ? retry : undefined;
   return (
-    <Player
-      key={`${id}:${again?.n ?? 0}`}
-      media={data.media}
-      start={again?.start ?? data.start}
-      next={next.state.data}
-      tuning={tuning}
-      onTune={setTuning}
-      onRetry={(start) => setRetry({ id, n: (again?.n ?? 0) + 1, start })}
-    />
+    <>
+      <Stack.Screen options={{ orientation: full.orientation }} />
+      <Player
+        key={`${id}:${again?.n ?? 0}`}
+        media={data.media}
+        start={again?.start ?? data.start}
+        next={next.state.data}
+        tuning={tuning}
+        onTune={setTuning}
+        full={full}
+        onRetry={(start) => setRetry({ id, n: (again?.n ?? 0) + 1, start })}
+      />
+    </>
   );
 }
 

@@ -36,6 +36,13 @@ Where it disagrees with the sections below, this one is current.
 | Actors and tags are added in one sheet: type, pick a match, or confirm a new name | Asked for. The confirmation is there so a typo does not become a second actor |
 | Picture button on an actor's page: choose which of their videos stands for them | Asked for. Automatic stays the default and can be had back |
 | The top of an actor's page plays the clips of that video; once half of it has scrolled away the cards below play instead | Asked for. One at a time, as everywhere |
+| Choosing that video: hold one to watch it in place, with "Set as cover" on it while it plays. A press still takes it at once | Asked for. A thumbnail says little about a video |
+| A tag's page opens like an actor's, with its cover video playing and a button to choose it; the front tiles on the Tags tab play | Asked for. There is no still picture to choose for a tag, and its tile looks as it did |
+| The player measures the safe area itself, so its controls keep clear of the notch sideways | Reported. Needs checking on an iPhone |
+| "Set as cover" beside the actors on a video's page, then who it is for | Asked for. The same list as "Set as face", since a video can have several people. Only what plays changes, not their picture |
+| Player: lock the rotation, next to the button that turns it. That button locks it too, and the lock shows it | Asked for. Before, there was no way back to following the phone after turning the picture |
+| Player: "i" at the top right, then Video details or Home | Asked for. Details takes the player's place, so Back doesn't lead into the player again |
+| Shuffling a film on Home keeps the old one, and its title, until the new one moves; the button is dimmed meanwhile | Reported: the picture froze first |
 | Over a hundred actors: a find field on Actors, a Recently added order, twenty at most on Search | A wheel finds a letter, not a name, and a row of a hundred cards is never scrolled to its end |
 | Layout button beside sorting: Grid, Large, List | Asked for: two to a row, one to a row, titles with small pictures |
 

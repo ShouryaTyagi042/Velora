@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import type { VideoShortItem } from '@/api/shorts';
@@ -17,6 +18,7 @@ export function useHeroHeight(): number {
 }
 
 type Props = {
+  /** The film to show. The one before stays until this one plays. */
   item: VideoShortItem;
   /** In view on a screen that is in front. */
   active: boolean;
@@ -25,17 +27,17 @@ type Props = {
 
 /**
  * A film picked at random, across the top of Home and fading into the page like an actor's picture
- * on theirs: its poster, then a muted looping clip. Mount with a key per film, so each starts from
- * its poster.
+ * on theirs: its poster, then a muted looping clip.
  */
-export function Hero({ item, active, onShuffle }: Props) {
+export function Hero({ item: wanted, active, onShuffle }: Props) {
   const c = useColors();
   const wide = useWide();
   const gutter = useGutter();
   const height = useHeroHeight();
+  const [item, setItem] = useState(wanted);
   return (
     <View style={{ height, backgroundColor: c.surfaceAlt }}>
-      <FilmClip item={item} run={active} />
+      <FilmClip film={item} wanted={wanted} run={active} onShow={setItem} />
       <View style={[styles.top, { backgroundImage: scrim.down }]} pointerEvents="none" />
       <View style={[styles.fade, { backgroundImage: fadeInto(c.bg, 25) }]} pointerEvents="none" />
       {/* The picture opens the film too, for a thumb; Details says so to everyone else. */}
@@ -70,7 +72,7 @@ export function Hero({ item, active, onShuffle }: Props) {
             onPress={() => openDetails(item.mediaId)}
           />
           <View style={styles.shuffle}>
-            <IconButton icon="shuffle" label="Pick another film" onPress={onShuffle} />
+            <IconButton icon="shuffle" label="Pick another film" onPress={onShuffle} disabled={item !== wanted} />
           </View>
         </View>
       </View>

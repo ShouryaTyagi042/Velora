@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 
 import type { VideoShortItem } from '@/api/shorts';
@@ -10,6 +11,7 @@ import { radius, space, useColors, useGutter, useWide } from '@/theme/theme';
 import { FilmClip } from './FilmClip';
 
 type Props = {
+  /** The film to show. The one before stays until this one plays. */
   item: VideoShortItem;
   /** In view, and nothing else was asked to play. */
   active: boolean;
@@ -18,15 +20,22 @@ type Props = {
 };
 
 /** A second film at random, further down Home, as wide as the page. */
-export function FilmCard({ item, active, onShuffle, onLayout }: Props) {
+export function FilmCard({ item: wanted, active, onShuffle, onLayout }: Props) {
   const c = useColors();
   const wide = useWide();
   const gutter = useGutter();
+  const [item, setItem] = useState(wanted);
   return (
     <View onLayout={onLayout} style={styles.section}>
       <SectionHeader title="Something to watch">
         <View style={styles.shuffle}>
-          <IconButton icon="shuffle" label="Show something else" onPress={onShuffle} color={c.textMuted} />
+          <IconButton
+            icon="shuffle"
+            label="Show something else"
+            onPress={onShuffle}
+            color={c.textMuted}
+            disabled={item !== wanted}
+          />
         </View>
       </SectionHeader>
       <Pressable
@@ -42,7 +51,7 @@ export function FilmCard({ item, active, onShuffle, onLayout }: Props) {
             opacity: pressed ? 0.75 : 1,
           },
         ]}>
-        <FilmClip key={item.clipUrl} item={item} run={active} />
+        <FilmClip film={item} wanted={wanted} run={active} onShow={setItem} />
         <OnPicture title={item.title} />
       </Pressable>
     </View>

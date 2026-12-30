@@ -3,8 +3,9 @@ import { useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { getMedia, listMedia, moveToBin, restoreFromBin, type Media } from '@/api/media';
+import { getMedia, listMedia, moveToBin, restoreFromBin, setCoverVideo, type Media } from '@/api/media';
 import { noteBinned, noteRestored, useBinned } from '@/binned';
+import { ActorChoices } from '@/components/ActorChoices';
 import { ActorSheet } from '@/components/ActorSheet';
 import { ActorTile } from '@/components/ActorTile';
 import { BackButton } from '@/components/BackButton';
@@ -55,15 +56,25 @@ function errorText(e: unknown): string {
 /** Who is in it, each leading to their page. */
 function Actors({ m, onChange }: { m: Media; onChange: () => void }) {
   const people = useActors();
-  const [editing, setEditing] = useState(false);
+  const c = useColors();
+  const [open, setOpen] = useState<'edit' | 'cover'>();
   return (
     <View style={styles.group}>
       <SectionHeader title="Actors" flush>
+        {m.actors && m.video?.hasThumbnail && (
+          <Button
+            title="Set as cover"
+            label="Set as an actor’s cover video"
+            variant="quiet"
+            onPress={() => setOpen('cover')}
+            style={styles.edit}
+          />
+        )}
         <Button
           title={m.actors ? 'Edit' : 'Add'}
           label={m.actors ? 'Edit actors' : 'Add an actor'}
           variant="quiet"
-          onPress={() => setEditing(true)}
+          onPress={() => setOpen('edit')}
           style={styles.edit}
         />
       </SectionHeader>
@@ -76,13 +87,33 @@ function Actors({ m, onChange }: { m: Media; onChange: () => void }) {
       ) : (
         <Text muted>Nobody yet. Add an actor and this video joins their page.</Text>
       )}
-      {editing && (
+      {open === 'cover' && m.actors && (
+        <Sheet title="Set as cover video for" onClose={() => setOpen(undefined)}>
+          <Text muted>It plays at the top of their page. Their picture stays as it is.</Text>
+          <ActorChoices
+            actors={m.actors}
+            people={people.actors}
+            c={c}
+            doneText="This is their cover video"
+            isDone={(name) => {
+              const a = people.actors?.find((x) => x.name === name);
+              return !!a?.portraitChosen && a.portrait?.mediaId === m.id;
+            }}
+            onChoose={async (name) => {
+              await setCoverVideo(name, m.id);
+              people.refetch();
+            }}
+          />
+          <Button title="Done" variant="secondary" onPress={() => setOpen(undefined)} />
+        </Sheet>
+      )}
+      {open === 'edit' && (
         <ActorSheet
           id={m.id}
           tags={m.actors ?? []}
           people={people}
           onChange={onChange}
-          onClose={() => setEditing(false)}
+          onClose={() => setOpen(undefined)}
         />
       )}
     </View>
@@ -539,7 +570,7 @@ const styles = StyleSheet.create({
   pair: { flexDirection: 'row', gap: space.sm },
   primary: { minHeight: 52 },
   people: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.md, rowGap: space.md },
-  edit: { paddingHorizontal: 0 },
+  edit: { paddingHorizontal: space.xs },
   tools: { flexDirection: 'row', justifyContent: 'space-between', maxWidth: maxWidth.form },
   value: { flexShrink: 1, textAlign: 'right' },
   fact: { flexDirection: 'row', justifyContent: 'space-between', gap: space.lg },

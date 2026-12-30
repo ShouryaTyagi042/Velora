@@ -19,6 +19,8 @@ const icons = {
   replay: { ios: 'arrow.counterclockwise', android: 'replay' },
   options: { ios: 'slider.horizontal.3', android: 'tune' },
   rotate: { ios: 'rotate.right', android: 'screen_rotation' },
+  lockRotation: { ios: 'lock.open.rotation', android: 'lock_open_right' },
+  rotationLocked: { ios: 'lock.rotation', android: 'screen_lock_rotation' },
   exitFullscreen: {
     ios: 'arrow.down.right.and.arrow.up.left',
     android: 'fullscreen_exit',
