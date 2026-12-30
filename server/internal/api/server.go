@@ -90,6 +90,8 @@ func NewHandler(d Deps) http.Handler {
 	mux.Handle("PUT /api/media/{id}/watch-later", sv.set(media.WatchLater, true))
 	mux.Handle("DELETE /api/media/{id}/watch-later", sv.set(media.WatchLater, false))
 	mux.Handle("GET /api/tags", HandlerE(sv.tags))
+	mux.Handle("PUT /api/tags/{name}/cover", HandlerE(sv.setTagCover))
+	mux.Handle("DELETE /api/tags/{name}/cover", HandlerE(sv.clearTagCover))
 	mux.Handle("POST /api/media/{id}/tags", HandlerE(sv.addTag))
 	mux.Handle("DELETE /api/media/{id}/tags/{name}", HandlerE(sv.removeTag))
 	if d.Files != nil {

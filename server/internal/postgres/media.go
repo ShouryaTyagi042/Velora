@@ -396,13 +396,15 @@ func (r *MediaRepo) ListActors(ctx context.Context, owner int64) ([]media.ActorC
 			(array_agg(m.id order by ap.media_id is null, n.actors, m.added_at, m.id) filter (where vm.extracted_at is not null and vm.thumbnail_path <> ''))[1],
 			(array_agg(m.mod_time order by ap.media_id is null, n.actors, m.added_at, m.id) filter (where vm.extracted_at is not null and vm.thumbnail_path <> ''))[1],
 			coalesce(bool_or(m.id = ap.media_id) filter (where vm.extracted_at is not null and vm.thumbnail_path <> ''), false),
-			max(af.media_id), max(af.at_ms)
+			max(af.media_id), max(af.at_ms),
+			max(pp.picture_media_id) filter (where vm.extracted_at is not null and vm.thumbnail_path <> ''), max(m.mod_time) filter (where pp.actor_id is not null)
 		from actors a
 		join media_actors ma on ma.actor_id = a.id
 		join media m on m.id = ma.media_id and m.missing_since is null and m.binned_at is null
 		cross join lateral (select count(*) as actors from media_actors x where x.media_id = m.id) n
 		left join video_metadata vm on vm.media_id = m.id
 		left join actor_portraits ap on ap.owner_id = m.owner_id and ap.actor_id = a.id and ap.media_id = m.id
+		left join actor_portraits pp on pp.owner_id = m.owner_id and pp.actor_id = a.id and pp.picture_media_id = m.id
 		left join actor_faces af on af.owner_id = m.owner_id and af.actor_id = a.id and af.media_id = m.id
 		where m.owner_id = $1
 		group by a.name
@@ -419,12 +421,18 @@ func (r *MediaRepo) ListActors(ctx context.Context, owner int64) ([]media.ActorC
 			mod  sql.NullTime
 			from sql.NullInt64
 			at   sql.NullInt64
+			kept sql.NullInt64
+			seen sql.NullTime
 		)
-		if err := rows.Scan(&c.Name, &c.VideoCount, &c.DurationMs, &c.AddedAt, &face, &mod, &c.PortraitChosen, &from, &at); err != nil {
+		if err := rows.Scan(&c.Name, &c.VideoCount, &c.DurationMs, &c.AddedAt, &face, &mod, &c.PortraitChosen, &from, &at, &kept, &seen); err != nil {
 			return nil, err
 		}
 		if face.Valid {
 			c.Portrait = &media.Portrait{MediaID: strconv.FormatInt(face.Int64, 10), Version: media.Media{ModTime: mod.Time}.Version()}
+		}
+		// Only beside a choice that still counts: without one the picture is automatic again.
+		if kept.Valid && c.PortraitChosen && kept.Int64 != face.Int64 {
+			c.Picture = &media.Portrait{MediaID: strconv.FormatInt(kept.Int64, 10), Version: media.Media{ModTime: seen.Time}.Version()}
 		}
 		if from.Valid {
 			c.FaceVersion = media.Face{MediaID: strconv.FormatInt(from.Int64, 10), AtMs: at.Int64}.Version()

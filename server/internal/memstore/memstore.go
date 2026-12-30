@@ -34,7 +34,11 @@ type Store struct {
 	played *Progress
 	// portraits is the chosen video per owner and actor.
 	portraits map[portraitKey]string
-	faces     map[portraitKey]media.Face
+	// pictures is the video whose thumbnail stayed the picture when a portrait was chosen.
+	pictures map[portraitKey]string
+	faces    map[portraitKey]media.Face
+	// tagCovers is the chosen video per owner and lower-case tag.
+	tagCovers map[portraitKey]string
 }
 
 type portraitKey struct {
@@ -48,7 +52,8 @@ const DefaultOwner = 1
 // New returns a Store holding a copy of items, all visible. Items without an OwnerID belong
 // to DefaultOwner.
 func New(items ...media.Media) *Store {
-	s := &Store{items: make(map[string]*entry, len(items)), portraits: map[portraitKey]string{}, faces: map[portraitKey]media.Face{}}
+	s := &Store{items: make(map[string]*entry, len(items)), portraits: map[portraitKey]string{}, pictures: map[portraitKey]string{}, faces: map[portraitKey]media.Face{},
+		tagCovers: map[portraitKey]string{}}
 	for _, m := range items {
 		if m.ID == "" {
 			m.ID = m.Fingerprint
@@ -239,7 +244,13 @@ func (s *Store) Sync(ctx context.Context, owner int64, found []media.Media, seen
 // ListActors sums up visible videos per actor, by name.
 func (s *Store) ListActors(ctx context.Context, owner int64) ([]media.ActorCount, error) {
 	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.listActors(owner), nil
+}
+
+func (s *Store) listActors(owner int64) []media.ActorCount {
 	counts := map[string]*media.ActorCount{}
+	kept := map[string]*media.Portrait{}
 	faces := map[string]media.Media{}
 	for _, e := range s.items {
 		if e.missing || e.binned() || e.m.OwnerID != owner {
@@ -262,6 +273,9 @@ func (s *Store) ListActors(ctx context.Context, owner int64) ([]media.ActorCount
 			if e.m.Video == nil || !e.m.Video.HasThumbnail {
 				continue
 			}
+			if s.pictures[portraitKey{owner, a.Name}] == e.m.ID {
+				kept[a.Name] = &media.Portrait{MediaID: e.m.ID, Version: e.m.Version()}
+			}
 			if c.PortraitChosen {
 				continue
 			}
@@ -277,13 +291,15 @@ func (s *Store) ListActors(ctx context.Context, owner int64) ([]media.ActorCount
 			}
 		}
 	}
-	s.mu.RUnlock()
 	out := make([]media.ActorCount, 0, len(counts))
 	for _, c := range counts {
+		if k := kept[c.Name]; k != nil && c.PortraitChosen && k.MediaID != c.Portrait.MediaID {
+			c.Picture = k
+		}
 		out = append(out, *c)
 	}
 	slices.SortFunc(out, func(a, b media.ActorCount) int { return cmp.Compare(a.Name, b.Name) })
-	return out, nil
+	return out
 }
 
 // AddActor links a manual actor to a video; a no-op if it already has that actor.

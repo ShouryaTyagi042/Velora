@@ -562,7 +562,7 @@ func TestPortraitsAndSorts(t *testing.T) {
 		}
 		return l[0].Portrait.MediaID
 	}
-	if err := r.SetPortrait(ctx, 1, "A", ids["newer"]); err != nil || face() != ids["newer"] {
+	if err := r.SetPortrait(ctx, 1, "A", ids["newer"], false); err != nil || face() != ids["newer"] {
 		t.Errorf("chosen portrait: %v", err)
 	}
 	r.MoveToBin(ctx, 1, ids["newer"])
@@ -570,6 +570,41 @@ func TestPortraitsAndSorts(t *testing.T) {
 		t.Error("a binned video still stands for A")
 	}
 	r.Restore(ctx, 1, ids["newer"])
+	cover := func() (string, bool) {
+		l, err := r.ListTags(ctx, 1)
+		if err != nil || len(l) != 1 || l[0].Count != 2 || l[0].Cover == nil {
+			t.Fatalf("tags = %+v, %v", l, err)
+		}
+		return l[0].Cover.MediaID, l[0].CoverChosen
+	}
+	for _, m := range []string{"solo", "newer"} {
+		if _, err := r.AddTag(ctx, 1, ids[m], "Comedy"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	auto, chosenCover := cover()
+	other := ids["solo"]
+	if auto == other {
+		other = ids["newer"]
+	}
+	if chosenCover {
+		t.Error("cover chosen by nobody")
+	}
+	if err := r.SetTagCover(ctx, 1, "comedy", other); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := cover(); got != other || !ok {
+		t.Errorf("chosen cover = %s, %v", got, ok)
+	}
+	if err := r.SetTagCover(ctx, 1, "Comedy", ids["shared"]); !errors.Is(err, media.ErrNotFound) {
+		t.Errorf("cover without the tag: %v", err)
+	}
+	if err := r.SetTagCover(ctx, 1, "Comedy", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := cover(); got != auto || ok {
+		t.Errorf("cleared cover = %s, %v", got, ok)
+	}
 	chosen := media.Face{MediaID: ids["newer"], AtMs: 1234, Path: "faces/x.jpg"}
 	if _, err := r.Face(ctx, 1, "A"); !errors.Is(err, media.ErrNotFound) {
 		t.Errorf("face before one is chosen: %v", err)
@@ -604,11 +639,44 @@ func TestPortraitsAndSorts(t *testing.T) {
 	if l, _ := r.ListActors(ctx, 1); l[0].FaceVersion != "" {
 		t.Errorf("cleared, but %+v", l[0])
 	}
-	if err := r.SetPortrait(ctx, 1, "A", ""); err != nil || face() != ids["solo"] {
+	if err := r.SetPortrait(ctx, 1, "A", "", false); err != nil || face() != ids["solo"] {
 		t.Errorf("back to automatic: %v", err)
 	}
+	// Chosen only to play: the picture stays what it was, through a second choice too.
+	kept := func(plays, picture string) {
+		t.Helper()
+		l, err := r.ListActors(ctx, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := l[0].Portrait.MediaID
+		if l[0].Picture != nil {
+			got = l[0].Picture.MediaID
+		}
+		if l[0].Portrait.MediaID != ids[plays] || got != ids[picture] {
+			t.Errorf("A plays %s with the picture of %s; want %s and %s", l[0].Portrait.MediaID, got, ids[plays], ids[picture])
+		}
+	}
+	for _, step := range []struct {
+		id, plays, picture string
+		keep               bool
+	}{
+		{"newer", "newer", "solo", true},
+		{"shared", "shared", "solo", true},
+		{"newer", "newer", "newer", false},
+		{"shared", "shared", "newer", true},
+	} {
+		if err := r.SetPortrait(ctx, 1, "A", ids[step.id], step.keep); err != nil {
+			t.Fatal(err)
+		}
+		kept(step.plays, step.picture)
+	}
+	if err := r.SetPortrait(ctx, 1, "A", "", false); err != nil {
+		t.Fatal(err)
+	}
+	kept("solo", "solo")
 	for _, c := range [][2]string{{"B", ids["solo"]}, {"Nobody", ""}, {"A", "999"}} {
-		if err := r.SetPortrait(ctx, 1, c[0], c[1]); !errors.Is(err, media.ErrNotFound) {
+		if err := r.SetPortrait(ctx, 1, c[0], c[1], false); !errors.Is(err, media.ErrNotFound) {
 			t.Errorf("SetPortrait(%v) = %v", c, err)
 		}
 	}

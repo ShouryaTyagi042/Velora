@@ -174,6 +174,9 @@ type ActorCount struct {
 	Portrait *Portrait `json:"portrait,omitempty"`
 	// PortraitChosen: the owner picked it (SetPortrait), rather than the rule below.
 	PortraitChosen bool `json:"portraitChosen,omitempty"`
+	// Picture is the video whose thumbnail stayed their picture when Portrait was chosen only to play
+	// on their page; nil when Portrait is both.
+	Picture *Portrait `json:"picture,omitempty"`
 	// FaceVersion is set when the owner chose a frame of a video as this actor's picture; it goes in
 	// ?v= of GET /api/actors/{name}/face. Portrait then only says which video plays on their page.
 	FaceVersion string `json:"faceVersion,omitempty"`
@@ -193,8 +196,9 @@ func (f Face) Version() string { return f.MediaID + "-" + strconv.FormatInt(f.At
 type TagCount struct {
 	Name  string `json:"name"`
 	Count int    `json:"count"` // visible videos and comics
-	// Cover is the newest of them that has a picture.
-	Cover *Portrait `json:"cover,omitempty"`
+	// Cover is the video the owner chose (SetTagCover), or else the newest of them that has a picture.
+	Cover       *Portrait `json:"cover,omitempty"`
+	CoverChosen bool      `json:"coverChosen,omitempty"`
 }
 
 // SavedList is one of the owner's two lists of things to come back to.

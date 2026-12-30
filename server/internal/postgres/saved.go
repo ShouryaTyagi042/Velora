@@ -35,8 +35,9 @@ func (r *MediaRepo) ListTags(ctx context.Context, owner int64) ([]media.TagCount
 	// A comic always has a picture: its first page.
 	rows, err := r.db.QueryContext(ctx, `
 		select t.name, count(*),
-			(array_agg(m.id order by m.added_at desc, m.id desc) filter (where m.kind = 'comic' or (vm.extracted_at is not null and vm.thumbnail_path <> '')))[1],
-			(array_agg(m.mod_time order by m.added_at desc, m.id desc) filter (where m.kind = 'comic' or (vm.extracted_at is not null and vm.thumbnail_path <> '')))[1]
+			(array_agg(m.id order by (m.id = t.cover_media_id) is true desc, m.added_at desc, m.id desc) filter (where m.kind = 'comic' or (vm.extracted_at is not null and vm.thumbnail_path <> '')))[1],
+			(array_agg(m.mod_time order by (m.id = t.cover_media_id) is true desc, m.added_at desc, m.id desc) filter (where m.kind = 'comic' or (vm.extracted_at is not null and vm.thumbnail_path <> '')))[1],
+			coalesce(bool_or(m.id = t.cover_media_id) filter (where vm.extracted_at is not null and vm.thumbnail_path <> ''), false)
 		from tags t
 		join media_tags mt on mt.tag_id = t.id
 		join media m on m.id = mt.media_id and m.missing_since is null and m.binned_at is null
@@ -55,7 +56,7 @@ func (r *MediaRepo) ListTags(ctx context.Context, owner int64) ([]media.TagCount
 			cover sql.NullInt64
 			mod   sql.NullTime
 		)
-		if err := rows.Scan(&t.Name, &t.Count, &cover, &mod); err != nil {
+		if err := rows.Scan(&t.Name, &t.Count, &cover, &mod, &t.CoverChosen); err != nil {
 			return nil, err
 		}
 		if cover.Valid {
@@ -121,7 +122,49 @@ func (r *MediaRepo) RemoveTag(ctx context.Context, owner int64, mediaID, name st
 	})
 }
 
-func (r *MediaRepo) SetPortrait(ctx context.Context, owner int64, actor, mediaID string) error {
+func (r *MediaRepo) SetTagCover(ctx context.Context, owner int64, tag, mediaID string) error {
+	var cover sql.NullInt64
+	return inTx(ctx, r.db, func(tx *sql.Tx) error {
+		if mediaID != "" {
+			id, err := parseID(mediaID)
+			if err != nil {
+				return err
+			}
+			kind, err := lockVisible(ctx, tx, owner, id)
+			if err != nil {
+				return err
+			}
+			if kind != media.KindVideo {
+				return media.ErrNotVideo
+			}
+			var picture bool
+			err = tx.QueryRowContext(ctx, `select coalesce(vm.extracted_at is not null and vm.thumbnail_path <> '', false)
+				from tags t join media_tags mt on mt.tag_id = t.id and mt.media_id = $3
+				left join video_metadata vm on vm.media_id = mt.media_id
+				where t.owner_id = $1 and lower(t.name) = lower($2)`, owner, tag, id).Scan(&picture)
+			if errors.Is(err, sql.ErrNoRows) {
+				return fmt.Errorf("media %d isn't tagged %q: %w", id, tag, media.ErrNotFound)
+			}
+			if err != nil {
+				return err
+			}
+			if !picture {
+				return media.ErrNoPicture
+			}
+			cover = sql.NullInt64{Int64: id, Valid: true}
+		}
+		res, err := tx.ExecContext(ctx, `update tags set cover_media_id = $3 where owner_id = $1 and lower(name) = lower($2)`, owner, tag, cover)
+		if err != nil {
+			return err
+		}
+		if n, err := res.RowsAffected(); err != nil || n == 0 {
+			return errors.Join(err, fmt.Errorf("no tag %q: %w", tag, media.ErrNotFound))
+		}
+		return nil
+	})
+}
+
+func (r *MediaRepo) SetPortrait(ctx context.Context, owner int64, actor, mediaID string, keepPicture bool) error {
 	if mediaID == "" {
 		return r.clearPortrait(ctx, owner, actor)
 	}
@@ -154,8 +197,24 @@ func (r *MediaRepo) SetPortrait(ctx context.Context, owner int64, actor, mediaID
 		if !picture {
 			return media.ErrNoPicture
 		}
-		_, err = tx.ExecContext(ctx, `insert into actor_portraits (owner_id, actor_id, media_id) values ($1, $2, $3)
-			on conflict (owner_id, actor_id) do update set media_id = excluded.media_id`, owner, actorID, id)
+		var kept sql.NullInt64
+		if keepPicture {
+			// What stands for them now, by the rule of ListActors.
+			err = tx.QueryRowContext(ctx, `select m.id from media m
+				join media_actors ma on ma.media_id = m.id and ma.actor_id = $2
+				join video_metadata vm on vm.media_id = m.id and vm.extracted_at is not null and vm.thumbnail_path <> ''
+				left join actor_portraits ap on ap.owner_id = $1 and ap.actor_id = $2
+				where m.owner_id = $1 and m.missing_since is null and m.binned_at is null
+				order by coalesce(m.id = ap.picture_media_id, false) desc, coalesce(m.id = ap.media_id, false) desc,
+					(select count(*) from media_actors x where x.media_id = m.id), m.added_at, m.id
+				limit 1`, owner, actorID).Scan(&kept)
+			if err != nil {
+				return err
+			}
+		}
+		_, err = tx.ExecContext(ctx, `insert into actor_portraits (owner_id, actor_id, media_id, picture_media_id) values ($1, $2, $3, $4)
+			on conflict (owner_id, actor_id) do update set media_id = excluded.media_id, picture_media_id = excluded.picture_media_id`,
+			owner, actorID, id, kept)
 		return err
 	})
 }

@@ -46,25 +46,43 @@ type portraitRequest struct {
 	MediaID string `json:"mediaId"`
 }
 
-// setPortrait makes one of an actor's videos their picture.
-func (h *actorHandlers) setPortrait(w http.ResponseWriter, r *http.Request) error {
+// chosenMedia reads which item a request chose to stand for something else.
+func chosenMedia(w http.ResponseWriter, r *http.Request) (string, error) {
 	var req portraitRequest
+	if err := decode(w, r, &req); err != nil {
+		return "", err
+	}
+	if req.MediaID == "" {
+		return "", validation("mediaId is required")
+	}
+	return req.MediaID, nil
+}
+
+type setPortraitRequest struct {
+	portraitRequest
+	KeepPicture bool `json:"keepPicture"`
+}
+
+// setPortrait makes one of an actor's videos play on their page, and its thumbnail their picture
+// unless that is to stay as it is.
+func (h *actorHandlers) setPortrait(w http.ResponseWriter, r *http.Request) error {
+	var req setPortraitRequest
 	if err := decode(w, r, &req); err != nil {
 		return err
 	}
 	if req.MediaID == "" {
 		return validation("mediaId is required")
 	}
-	return h.portrait(w, r, req.MediaID)
+	return h.portrait(w, r, req.MediaID, req.KeepPicture)
 }
 
 // clearPortrait goes back to the automatic choice. Idempotent.
 func (h *actorHandlers) clearPortrait(w http.ResponseWriter, r *http.Request) error {
-	return h.portrait(w, r, "")
+	return h.portrait(w, r, "", false)
 }
 
-func (h *actorHandlers) portrait(w http.ResponseWriter, r *http.Request, mediaID string) error {
-	if err := h.repo.SetPortrait(r.Context(), userID(r), r.PathValue("name"), mediaID); err != nil {
+func (h *actorHandlers) portrait(w http.ResponseWriter, r *http.Request, mediaID string, keepPicture bool) error {
+	if err := h.repo.SetPortrait(r.Context(), userID(r), r.PathValue("name"), mediaID, keepPicture); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)

@@ -63,3 +63,25 @@ func (h *savedHandlers) removeTag(w http.ResponseWriter, r *http.Request) error 
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }
+
+// setTagCover makes one of a tag's videos stand for it.
+func (h *savedHandlers) setTagCover(w http.ResponseWriter, r *http.Request) error {
+	id, err := chosenMedia(w, r)
+	if err != nil {
+		return err
+	}
+	return h.tagCover(w, r, id)
+}
+
+// clearTagCover goes back to the newest item. Idempotent.
+func (h *savedHandlers) clearTagCover(w http.ResponseWriter, r *http.Request) error {
+	return h.tagCover(w, r, "")
+}
+
+func (h *savedHandlers) tagCover(w http.ResponseWriter, r *http.Request, mediaID string) error {
+	if err := h.repo.SetTagCover(r.Context(), userID(r), r.PathValue("name"), mediaID); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}

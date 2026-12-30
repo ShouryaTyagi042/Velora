@@ -50,6 +50,12 @@ func (s *Store) ListTags(ctx context.Context, owner int64) ([]media.TagCount, er
 			if e.m.Kind == media.KindVideo && (e.m.Video == nil || !e.m.Video.HasThumbnail) {
 				continue
 			}
+			if s.tagCovers[portraitKey{owner, strings.ToLower(t)}] == e.m.ID {
+				counts[t].Cover, counts[t].CoverChosen = &media.Portrait{MediaID: e.m.ID, Version: e.m.Version()}, true
+			}
+			if counts[t].CoverChosen {
+				continue
+			}
 			if best, ok := covers[t]; !ok || cmp.Or(best.AddedAt.Compare(e.m.AddedAt), cmp.Compare(best.ID, e.m.ID)) < 0 {
 				covers[t] = e.m
 				counts[t].Cover = &media.Portrait{MediaID: e.m.ID, Version: e.m.Version()}
@@ -104,7 +110,35 @@ func (s *Store) RemoveTag(ctx context.Context, owner int64, id, name string) err
 	return nil
 }
 
-func (s *Store) SetPortrait(ctx context.Context, owner int64, actor, id string) error {
+func (s *Store) SetTagCover(ctx context.Context, owner int64, tag, id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := portraitKey{owner, strings.ToLower(tag)}
+	if id == "" {
+		for _, e := range s.items {
+			if e.m.OwnerID == owner && e.m.HasTag(tag) {
+				delete(s.tagCovers, key)
+				return nil
+			}
+		}
+		return fmt.Errorf("memstore: tag %q: %w", tag, media.ErrNotFound)
+	}
+	e, err := s.get(owner, id)
+	switch {
+	case err != nil:
+		return err
+	case e.m.Kind != media.KindVideo:
+		return media.ErrNotVideo
+	case !e.m.HasTag(tag):
+		return fmt.Errorf("memstore: %q isn't tagged %q: %w", id, tag, media.ErrNotFound)
+	case e.m.Video == nil || !e.m.Video.HasThumbnail:
+		return media.ErrNoPicture
+	}
+	s.tagCovers[key] = id
+	return nil
+}
+
+func (s *Store) SetPortrait(ctx context.Context, owner int64, actor, id string, keepPicture bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	key := portraitKey{owner, actor}
@@ -113,6 +147,7 @@ func (s *Store) SetPortrait(ctx context.Context, owner int64, actor, id string) 
 			return err
 		}
 		delete(s.portraits, key)
+		delete(s.pictures, key)
 		return nil
 	}
 	e, err := s.get(owner, id)
@@ -126,6 +161,19 @@ func (s *Store) SetPortrait(ctx context.Context, owner int64, actor, id string) 
 	case e.m.Video == nil || !e.m.Video.HasThumbnail:
 		return media.ErrNoPicture
 	}
+	kept := ""
+	if keepPicture {
+		for _, c := range s.listActors(owner) {
+			if c.Name != actor || c.Portrait == nil {
+				continue
+			}
+			kept = c.Portrait.MediaID
+			if c.Picture != nil {
+				kept = c.Picture.MediaID
+			}
+		}
+	}
+	s.pictures[key] = kept
 	s.portraits[key] = id
 	return nil
 }

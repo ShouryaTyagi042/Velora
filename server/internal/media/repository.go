@@ -74,7 +74,8 @@ type Repository interface {
 
 	// SetPortrait makes a video's thumbnail stand for an actor in it; "" goes back to the automatic
 	// choice. ErrNotFound (no such actor, or not in that video), ErrNotVideo, ErrNoPicture.
-	SetPortrait(ctx context.Context, owner int64, actor, mediaID string) error
+	// With keepPicture it only plays on their page, and the thumbnail that stood for them still does.
+	SetPortrait(ctx context.Context, owner int64, actor, mediaID string, keepPicture bool) error
 
 	// SetFace makes a frame of a video the picture of an actor in it. ErrNotFound (no such actor, or
 	// not in that video), ErrNotVideo.
@@ -96,6 +97,10 @@ type Repository interface {
 	AddTag(ctx context.Context, owner int64, mediaID, name string) (Media, error)
 	// RemoveTag takes a tag off an item; a tag on nothing is gone. ErrNotFound (no item or not on it).
 	RemoveTag(ctx context.Context, owner int64, mediaID, name string) error
+
+	// SetTagCover makes a video stand for a tag it has; "" goes back to the newest item. ErrNotFound (no
+	// such tag, or not on that video), ErrNotVideo, ErrNoPicture.
+	SetTagCover(ctx context.Context, owner int64, tag, mediaID string) error
 
 	// MoveToBin hides a video until it is restored or purged. Idempotent. ErrNotFound, ErrNotVideo.
 	MoveToBin(ctx context.Context, owner int64, mediaID string) error
