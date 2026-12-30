@@ -120,6 +120,7 @@ func run() error {
 	registry := jobs.New(jobsCtx)
 
 	var ext *extractor.Extractor
+	var frames api.Framer
 	minFree := uint64(envInt("VELORA_MIN_FREE_MB", 2048)) << 20
 	tools, err := ffmpeg.Find()
 	tools.Nice = envInt("VELORA_FFMPEG_NICE", 10) // ffmpeg yields the CPU to request handling
@@ -130,6 +131,7 @@ func run() error {
 		ext = &extractor.Extractor{Store: repo, Tools: tools, MediaDir: absMedia, CacheDir: cacheDir,
 			Workers: envInt("VELORA_WORKERS", 4), Jobs: registry,
 			MinFreeBytes: minFree, FreeBytes: func() (uint64, error) { return metrics.DiskFree(cacheDir) }}
+		frames = extractor.Frames{Tools: tools, MediaDir: absMedia, CacheDir: cacheDir}
 		ext.Stages = append(ext.Stages,
 			extractor.PreviewStage(repo, tools, absMedia, cacheDir, 3),
 			extractor.StoryboardStage(repo, tools, absMedia, cacheDir, 3),
@@ -227,6 +229,7 @@ func run() error {
 			Progress:   postgres.NewProgressRepo(db),
 			Auth:       &auth.Service{Store: authRepo},
 			Shorts:     repo,
+			Frames:     frames,
 			Bin:        &library.Bin{Library: lib, Store: repo, Media: root, Cache: cache},
 			Metrics:    reg,
 			TrustProxy: trustProxy,

@@ -34,6 +34,7 @@ type Store struct {
 	played *Progress
 	// portraits is the chosen video per owner and actor.
 	portraits map[portraitKey]string
+	faces     map[portraitKey]media.Face
 }
 
 type portraitKey struct {
@@ -47,7 +48,7 @@ const DefaultOwner = 1
 // New returns a Store holding a copy of items, all visible. Items without an OwnerID belong
 // to DefaultOwner.
 func New(items ...media.Media) *Store {
-	s := &Store{items: make(map[string]*entry, len(items)), portraits: map[portraitKey]string{}}
+	s := &Store{items: make(map[string]*entry, len(items)), portraits: map[portraitKey]string{}, faces: map[portraitKey]media.Face{}}
 	for _, m := range items {
 		if m.ID == "" {
 			m.ID = m.Fingerprint
@@ -255,6 +256,9 @@ func (s *Store) ListActors(ctx context.Context, owner int64) ([]media.ActorCount
 				c.AddedAt = e.m.AddedAt
 			}
 			c.DurationMs += lengthOf(e.m)
+			if f, ok := s.faces[portraitKey{owner, a.Name}]; ok && f.MediaID == e.m.ID {
+				c.FaceVersion = f.Version()
+			}
 			if e.m.Video == nil || !e.m.Video.HasThumbnail {
 				continue
 			}

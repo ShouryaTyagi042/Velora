@@ -237,6 +237,8 @@ needs `Authorization: Bearer <token>` — media URLs (stream, pages, thumbnails)
 | `POST /api/media/{id}/actors` `{"name"}` | `200` Media; idempotent; `400` for a comic or a bad name |
 | `DELETE /api/media/{id}/actors/{name}` | `204`; `409` for a folder actor; `404` if not linked |
 | `PUT\|DELETE /api/actors/{name}/portrait` `{"mediaId"}` | `204`; that video's thumbnail stands for the actor, or the automatic choice again; `409` if it has no thumbnail; `portraitChosen` in `GET /api/actors` |
+| `PUT\|DELETE /api/actors/{name}/face` `{"mediaId","positionMs"}` | `204`; the frame there is the actor's picture, or their portrait again; `404` if they aren't in that video, `409` if no picture can be taken there; `faceVersion` in `GET /api/actors` |
+| `GET /api/actors/{name}/face?v=` | JPEG of the chosen frame; `404` without one |
 | `PUT\|DELETE /api/media/{id}/favorite` · `…/watch-later` | `204`; idempotent; videos and comics; `favorite` / `watchLater` in Media and Shorts |
 | `GET /api/tags` | `{"items":[{"name","count","cover":{"mediaId","version"}}]}`, by name; a tag on nothing isn't listed |
 | `POST /api/media/{id}/tags` `{"name"}` | `200` Media; idempotent; "comedy" joins an existing "Comedy" |

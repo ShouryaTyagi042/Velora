@@ -109,13 +109,11 @@ func (s *Store) SetPortrait(ctx context.Context, owner int64, actor, id string) 
 	defer s.mu.Unlock()
 	key := portraitKey{owner, actor}
 	if id == "" {
-		for _, e := range s.items {
-			if e.m.OwnerID == owner && !e.missing && !e.binned() && e.m.HasActor(actor) {
-				delete(s.portraits, key)
-				return nil
-			}
+		if err := s.known(owner, actor); err != nil {
+			return err
 		}
-		return fmt.Errorf("memstore: actor %q: %w", actor, media.ErrNotFound)
+		delete(s.portraits, key)
+		return nil
 	}
 	e, err := s.get(owner, id)
 	switch {
@@ -130,4 +128,52 @@ func (s *Store) SetPortrait(ctx context.Context, owner int64, actor, id string) 
 	}
 	s.portraits[key] = id
 	return nil
+}
+
+// known: the actor is in one of the owner's visible videos.
+func (s *Store) known(owner int64, actor string) error {
+	for _, e := range s.items {
+		if e.m.OwnerID == owner && !e.missing && !e.binned() && e.m.HasActor(actor) {
+			return nil
+		}
+	}
+	return fmt.Errorf("memstore: actor %q: %w", actor, media.ErrNotFound)
+}
+
+func (s *Store) SetFace(ctx context.Context, owner int64, actor string, f media.Face) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	e, err := s.get(owner, f.MediaID)
+	switch {
+	case err != nil:
+		return err
+	case e.m.Kind != media.KindVideo:
+		return media.ErrNotVideo
+	case !e.m.HasActor(actor):
+		return fmt.Errorf("memstore: %q has no actor %q: %w", f.MediaID, actor, media.ErrNotFound)
+	}
+	s.faces[portraitKey{owner, actor}] = f
+	return nil
+}
+
+func (s *Store) ClearFace(ctx context.Context, owner int64, actor string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.known(owner, actor); err != nil {
+		return err
+	}
+	delete(s.faces, portraitKey{owner, actor})
+	return nil
+}
+
+func (s *Store) Face(ctx context.Context, owner int64, actor string) (media.Face, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	f, ok := s.faces[portraitKey{owner, actor}]
+	if ok {
+		if e, err := s.get(owner, f.MediaID); err == nil && e.m.HasActor(actor) {
+			return f, nil
+		}
+	}
+	return media.Face{}, fmt.Errorf("memstore: actor %q has no chosen frame: %w", actor, media.ErrNotFound)
 }

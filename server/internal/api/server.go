@@ -29,6 +29,7 @@ type Deps struct {
 	Progress progress.Store    // nil disables progress endpoints
 	Auth     *auth.Service     // nil: no authentication (tests only — main always sets it)
 	Shorts   ShortsStore       // nil disables the shorts endpoints
+	Frames   Framer            // nil (no ffmpeg) disables choosing a frame as an actor's picture
 	Metrics  *metrics.Registry // nil disables /metrics and request metrics
 	Health   []Check           // readiness checks behind GET /health
 	Bin      Deleter           // nil disables deleting for good; the bin itself always works
@@ -76,6 +77,12 @@ func NewHandler(d Deps) http.Handler {
 	mux.Handle("DELETE /api/media/{id}/actors/{name}", HandlerE(a.remove))
 	mux.Handle("PUT /api/actors/{name}/portrait", HandlerE(a.setPortrait))
 	mux.Handle("DELETE /api/actors/{name}/portrait", HandlerE(a.clearPortrait))
+	if d.Frames != nil && d.Cache != nil {
+		fh := &faceHandlers{repo: d.Media, cache: d.Cache, framer: d.Frames}
+		mux.Handle("PUT /api/actors/{name}/face", HandlerE(fh.set))
+		mux.Handle("DELETE /api/actors/{name}/face", HandlerE(fh.clear))
+		mux.Handle("GET /api/actors/{name}/face", HandlerE(fh.get))
+	}
 
 	sv := &savedHandlers{repo: d.Media}
 	mux.Handle("PUT /api/media/{id}/favorite", sv.set(media.Favorites, true))

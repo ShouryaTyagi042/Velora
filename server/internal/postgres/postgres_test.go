@@ -570,6 +570,40 @@ func TestPortraitsAndSorts(t *testing.T) {
 		t.Error("a binned video still stands for A")
 	}
 	r.Restore(ctx, 1, ids["newer"])
+	chosen := media.Face{MediaID: ids["newer"], AtMs: 1234, Path: "faces/x.jpg"}
+	if _, err := r.Face(ctx, 1, "A"); !errors.Is(err, media.ErrNotFound) {
+		t.Errorf("face before one is chosen: %v", err)
+	}
+	if err := r.SetFace(ctx, 1, "A", chosen); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := r.Face(ctx, 1, "A"); err != nil || f != chosen {
+		t.Errorf("face = %+v, %v", f, err)
+	}
+	if l, _ := r.ListActors(ctx, 1); l[0].FaceVersion != chosen.Version() || l[1].FaceVersion != "" || l[0].VideoCount != 3 {
+		t.Errorf("face versions: %+v", l)
+	}
+	if refs, _ := r.ReferencedCachePaths(ctx, time.Now()); !refs["faces/x.jpg"] {
+		t.Error("cleanup would delete the face")
+	}
+	if err := r.SetFace(ctx, 1, "Nobody", chosen); !errors.Is(err, media.ErrNotFound) {
+		t.Errorf("face of nobody: %v", err)
+	}
+	if err := r.MoveToBin(ctx, 1, ids["newer"]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Face(ctx, 1, "A"); !errors.Is(err, media.ErrNotFound) {
+		t.Errorf("face from a binned video: %v", err)
+	}
+	if err := r.Restore(ctx, 1, ids["newer"]); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.ClearFace(ctx, 1, "A"); err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := r.ListActors(ctx, 1); l[0].FaceVersion != "" {
+		t.Errorf("cleared, but %+v", l[0])
+	}
 	if err := r.SetPortrait(ctx, 1, "A", ""); err != nil || face() != ids["solo"] {
 		t.Errorf("back to automatic: %v", err)
 	}

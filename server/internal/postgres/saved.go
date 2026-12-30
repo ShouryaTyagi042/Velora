@@ -161,6 +161,60 @@ func (r *MediaRepo) SetPortrait(ctx context.Context, owner int64, actor, mediaID
 }
 
 func (r *MediaRepo) clearPortrait(ctx context.Context, owner int64, actor string) error {
+	return r.clearActor(ctx, "actor_portraits", owner, actor)
+}
+
+func (r *MediaRepo) ClearFace(ctx context.Context, owner int64, actor string) error {
+	return r.clearActor(ctx, "actor_faces", owner, actor)
+}
+
+func (r *MediaRepo) SetFace(ctx context.Context, owner int64, actor string, f media.Face) error {
+	id, err := parseID(f.MediaID)
+	if err != nil {
+		return err
+	}
+	return inTx(ctx, r.db, func(tx *sql.Tx) error {
+		kind, err := lockVisible(ctx, tx, owner, id)
+		if err != nil {
+			return err
+		}
+		if kind != media.KindVideo {
+			return media.ErrNotVideo
+		}
+		res, err := tx.ExecContext(ctx, `insert into actor_faces (owner_id, actor_id, media_id, at_ms, path)
+			select $1, a.id, $2, $4, $5 from actors a join media_actors ma on ma.actor_id = a.id and ma.media_id = $2
+			where a.name = $3
+			on conflict (owner_id, actor_id) do update set media_id = excluded.media_id, at_ms = excluded.at_ms, path = excluded.path`,
+			owner, id, actor, f.AtMs, f.Path)
+		if err != nil {
+			return err
+		}
+		if n, err := res.RowsAffected(); err != nil || n == 0 {
+			return errors.Join(err, fmt.Errorf("media %d has no actor %q: %w", id, actor, media.ErrNotFound))
+		}
+		return nil
+	})
+}
+
+func (r *MediaRepo) Face(ctx context.Context, owner int64, actor string) (media.Face, error) {
+	var (
+		f  media.Face
+		id int64
+	)
+	err := r.db.QueryRowContext(ctx, `select f.media_id, f.at_ms, f.path from actor_faces f
+		join actors a on a.id = f.actor_id
+		join media_actors ma on ma.actor_id = a.id and ma.media_id = f.media_id
+		join media m on m.id = f.media_id and m.missing_since is null and m.binned_at is null
+		where f.owner_id = $1 and m.owner_id = $1 and a.name = $2`, owner, actor).Scan(&id, &f.AtMs, &f.Path)
+	if errors.Is(err, sql.ErrNoRows) {
+		return f, fmt.Errorf("actor %q has no chosen frame: %w", actor, media.ErrNotFound)
+	}
+	f.MediaID = strconv.FormatInt(id, 10)
+	return f, err
+}
+
+// clearActor deletes the owner's row about an actor from table, a name from this file.
+func (r *MediaRepo) clearActor(ctx context.Context, table string, owner int64, actor string) error {
 	var known bool
 	if err := r.db.QueryRowContext(ctx, `select exists (select 1 from actors a
 		join media_actors ma on ma.actor_id = a.id join media m on m.id = ma.media_id
@@ -170,7 +224,7 @@ func (r *MediaRepo) clearPortrait(ctx context.Context, owner int64, actor string
 	if !known {
 		return fmt.Errorf("actor %q: %w", actor, media.ErrNotFound)
 	}
-	_, err := r.db.ExecContext(ctx, `delete from actor_portraits p using actors a
+	_, err := r.db.ExecContext(ctx, `delete from `+table+` p using actors a
 		where p.actor_id = a.id and p.owner_id = $1 and a.name = $2`, owner, actor)
 	return err
 }

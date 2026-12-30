@@ -93,7 +93,9 @@ func (r *MediaRepo) Purge(ctx context.Context, owner int64, mediaID string, remo
 			select p from video_metadata, unnest(array[thumbnail_path, preview_path, storyboard_path]) p
 			where media_id = $1 and p is not null
 			union all
-			select path from video_shorts where media_id = $1`, id)
+			select path from video_shorts where media_id = $1
+			union all
+			select path from actor_faces where media_id = $1`, id)
 		if err != nil {
 			return err
 		}

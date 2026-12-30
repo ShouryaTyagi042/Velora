@@ -208,7 +208,9 @@ func (r *MediaRepo) ReferencedCachePaths(ctx context.Context, missingBefore time
 		union all
 		select vm.storyboard_path from video_metadata vm join kept on kept.id = vm.media_id where vm.storyboard_path is not null
 		union all
-		select s.path from video_shorts s join kept on kept.id = s.media_id`, missingBefore)
+		select s.path from video_shorts s join kept on kept.id = s.media_id
+		union all
+		select f.path from actor_faces f join kept on kept.id = f.media_id`, missingBefore)
 	if err != nil {
 		return nil, err
 	}

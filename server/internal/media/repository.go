@@ -76,6 +76,15 @@ type Repository interface {
 	// choice. ErrNotFound (no such actor, or not in that video), ErrNotVideo, ErrNoPicture.
 	SetPortrait(ctx context.Context, owner int64, actor, mediaID string) error
 
+	// SetFace makes a frame of a video the picture of an actor in it. ErrNotFound (no such actor, or
+	// not in that video), ErrNotVideo.
+	SetFace(ctx context.Context, owner int64, actor string, f Face) error
+	// ClearFace goes back to the portrait. Idempotent. ErrNotFound (no such actor).
+	ClearFace(ctx context.Context, owner int64, actor string) error
+	// Face is an actor's chosen frame, or ErrNotFound: also while its video is in the bin, missing or
+	// no longer has the actor.
+	Face(ctx context.Context, owner int64, actor string) (Face, error)
+
 	// SetSaved puts an item on one of the owner's lists or takes it off. Idempotent: what is on it
 	// already keeps its place. ErrNotFound.
 	SetSaved(ctx context.Context, owner int64, mediaID string, list SavedList, on bool) error

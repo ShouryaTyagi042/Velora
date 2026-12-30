@@ -13,6 +13,13 @@ say what to do.
 
 ### Added
 
+- **Set as face**: pause a video and press it to make that frame an actor's picture, everywhere they
+  appear. The clips on their page still come from the video chosen there. `PUT|DELETE|GET
+  /api/actors/{name}/face`, `faceVersion` in `GET /api/actors`. Migration 0017 adds the table
+  `actor_faces` and touches nothing else; a cleared cache takes the pictures again.
+- Favourites and Watch later can be sorted "By actor": a row for each.
+- Pressing the picture at the top of an actor's page plays the video that is playing on it.
+- Settings are behind the first letter of the signed-in user's name.
 - Video details: the film's clips play over its picture, which now carries the title and a play button
   in place of the wide one below. Moving to the bin and the file's details (behind an "i") joined
   Favourite, Watch later and Tags in one row. "More to watch", below "More with", is a row of random
@@ -137,6 +144,8 @@ say what to do.
 
 ### Fixed
 
+- iOS 26: a tag's page and All videos started underneath the header. They now begin below it.
+- Long titles on a video's page stop after two lines; File details has the whole title.
 - iPhone: the tab bar covered the last row on Home, Videos, Comics and Search. Those pages now end
   above it.
 - The web build's server render no longer crashes, or warns, when it has no API host to find:

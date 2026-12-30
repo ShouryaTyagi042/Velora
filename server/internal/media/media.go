@@ -174,7 +174,20 @@ type ActorCount struct {
 	Portrait *Portrait `json:"portrait,omitempty"`
 	// PortraitChosen: the owner picked it (SetPortrait), rather than the rule below.
 	PortraitChosen bool `json:"portraitChosen,omitempty"`
+	// FaceVersion is set when the owner chose a frame of a video as this actor's picture; it goes in
+	// ?v= of GET /api/actors/{name}/face. Portrait then only says which video plays on their page.
+	FaceVersion string `json:"faceVersion,omitempty"`
 }
+
+// Face is a frame of a video chosen as an actor's picture.
+type Face struct {
+	MediaID string
+	AtMs    int64  // how far into the video
+	Path    string // the generated picture, relative to the cache dir
+}
+
+// Version changes with the choice, not with the video: the frame was taken when it was chosen.
+func (f Face) Version() string { return f.MediaID + "-" + strconv.FormatInt(f.AtMs, 10) }
 
 // TagCount is one row of GET /api/tags.
 type TagCount struct {
