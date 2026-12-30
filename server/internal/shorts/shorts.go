@@ -101,6 +101,14 @@ type FeedCursor struct {
 	ID  string `json:"i"`
 }
 
+// ActorClip is one clip of one of an actor's films.
+type ActorClip struct {
+	Name    string
+	MediaID string
+	Version string
+	N       int
+}
+
 // Generated is a clip whose file now exists in the cache.
 type Generated struct {
 	Clip

@@ -21,7 +21,7 @@ func (r *MediaRepo) pendingDerived(ctx context.Context, cond string, limit, maxA
 	rows, err := r.db.QueryContext(ctx, `
 		select m.id, m.fingerprint, m.rel_path, m.mod_time, vm.duration_ms
 		from media m join video_metadata vm on vm.media_id = m.id
-		where m.kind = 'video' and m.missing_since is null
+		where m.kind = 'video' and m.missing_since is null and m.binned_at is null
 		  and vm.extracted_at is not null and vm.source_mod_time = m.mod_time and vm.duration_ms > 0
 		  and `+cond+`
 		order by m.added_at desc, m.id

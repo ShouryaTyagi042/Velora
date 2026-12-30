@@ -20,6 +20,7 @@ import (
 // ShortsStore is what the shorts endpoints read.
 type ShortsStore interface {
 	ShortsFeed(ctx context.Context, owner int64, seed string, after *shorts.FeedCursor, limit int) ([]shorts.FeedItem, error)
+	ActorClips(ctx context.Context, owner int64, perActor int) ([]shorts.ActorClip, error)
 	ShortClip(ctx context.Context, owner int64, mediaID string, n int) (path, version string, err error)
 }
 
@@ -118,6 +119,33 @@ func (h *shortsHandlers) feed(w http.ResponseWriter, r *http.Request) error {
 	}
 	w.Header().Set("Cache-Control", "private, no-store")
 	respondJSON(w, http.StatusOK, resp)
+	return nil
+}
+
+// clipsPerActor is how many of an actor's films their card on Home rotates through.
+const clipsPerActor = 6
+
+type actorClips struct {
+	Name     string   `json:"name"`
+	ClipURLs []string `json:"clipUrls"`
+}
+
+// actors returns, for everyone who has any, clips from a few of their films, picked anew each time.
+func (h *shortsHandlers) actors(w http.ResponseWriter, r *http.Request) error {
+	clips, err := h.store.ActorClips(r.Context(), userID(r), clipsPerActor)
+	if err != nil {
+		return err
+	}
+	items := []actorClips{}
+	for _, c := range clips { // grouped by name
+		if n := len(items); n == 0 || items[n-1].Name != c.Name {
+			items = append(items, actorClips{Name: c.Name})
+		}
+		last := &items[len(items)-1]
+		last.ClipURLs = append(last.ClipURLs, fmt.Sprintf("/api/shorts/%s/%d.mp4?v=%s", c.MediaID, c.N, c.Version))
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	respondJSON(w, http.StatusOK, map[string]any{"items": items})
 	return nil
 }
 

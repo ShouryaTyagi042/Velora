@@ -41,7 +41,7 @@ func NewRateLimits(trustProxy bool, tiers ...Tier) *RateLimits {
 
 func mediaPath(p string) bool {
 	return strings.HasSuffix(p, "/stream") || strings.Contains(p, "/pages/") || strings.HasSuffix(p, "/thumbnail") ||
-		strings.HasSuffix(p, "/preview") || (strings.HasPrefix(p, "/api/shorts/") && strings.HasSuffix(p, ".mp4"))
+		strings.HasSuffix(p, "/preview") || strings.HasSuffix(p, "/storyboard") || (strings.HasPrefix(p, "/api/shorts/") && strings.HasSuffix(p, ".mp4"))
 }
 
 // Middleware limits per key: the signed-in user when there is one (so a household behind one

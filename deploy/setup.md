@@ -46,6 +46,11 @@ Put the library in `/srv/velora/media`, one folder per account named after its u
 (`/srv/velora/media/<username>/movies/<actor>/…`, `/srv/velora/media/<username>/comics/<title>/…`),
 readable by `velora`: `sudo chmod -R o+rX /srv/velora/media`. A user sees only their own folder.
 
+The service can't change the library, so "Delete" in the app's bin answers that it isn't allowed
+(moving to the bin and restoring work). To allow deleting, edit the unit as its comment says and
+give `velora` write access to the video folders:
+`sudo setfacl -R -m u:velora:rwX -m d:u:velora:rwX /srv/velora/media`.
+
 ## 4. Config, units, Caddy
 
 From your laptop, in the repo:

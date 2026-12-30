@@ -71,8 +71,9 @@ func TestRoutes(t *testing.T) {
 
 func TestKindFilterAndPathHidden(t *testing.T) {
 	rec := do(t, testHandler(), "GET", "/api/media?kind=comic")
-	body := decodeBody[map[string][]map[string]any](t, rec)
-	items := body["items"]
+	items := decodeBody[struct {
+		Items []map[string]any `json:"items"`
+	}](t, rec).Items
 	if len(items) != 1 || items[0]["id"] != "c1" {
 		t.Fatalf("items = %v", items)
 	}
@@ -83,7 +84,7 @@ func TestKindFilterAndPathHidden(t *testing.T) {
 
 func TestEmptyListIsArrayNotNull(t *testing.T) {
 	rec := do(t, NewHandler(Deps{Media: memstore.New()}), "GET", "/api/media")
-	if got := rec.Body.String(); got != "{\"items\":[]}\n" {
+	if got := rec.Body.String(); got != "{\"items\":[],\"total\":0}\n" {
 		t.Fatalf("body = %q", got)
 	}
 }

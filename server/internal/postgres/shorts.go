@@ -63,7 +63,7 @@ func (r *MediaRepo) ShortClip(ctx context.Context, owner int64, mediaID string, 
 	var mod time.Time
 	err = r.db.QueryRowContext(ctx, `select s.path, m.mod_time from video_shorts s join media m on m.id = s.media_id
 		join video_metadata vm on vm.media_id = m.id
-		where s.media_id = $1 and s.n = $2 and m.owner_id = $3 and m.missing_since is null
+		where s.media_id = $1 and s.n = $2 and m.owner_id = $3 and m.missing_since is null and m.binned_at is null
 		  and vm.shorts_source_mod_time = m.mod_time`, id, n, owner).Scan(&path, &mod)
 	if err == sql.ErrNoRows {
 		return "", "", fmt.Errorf("short %s/%d: %w", mediaID, n, media.ErrNotFound)
@@ -91,7 +91,7 @@ func (r *MediaRepo) ShortsFeed(ctx context.Context, owner int64, seed string, af
 		from media m
 		left join comic_metadata cm on cm.media_id = m.id
 		left join video_metadata vm on vm.media_id = m.id
-		where m.owner_id = $3 and m.missing_since is null
+		where m.owner_id = $3 and m.missing_since is null and m.binned_at is null
 		  and (m.kind = 'comic'
 		       or (vm.shorts_source_mod_time = m.mod_time and exists (select 1 from video_shorts s where s.media_id = m.id)))`+cond+`
 		order by k, m.id
@@ -149,14 +149,54 @@ func (r *MediaRepo) ShortsFeed(ctx context.Context, owner int64, seed string, af
 	return items, nil
 }
 
-// ReferencedCachePaths lists every thumbnail, preview and clip still in use: those of visible
-// items and of items missing for less than the grace period (a drive may come back).
+// ActorClips returns up to perActor random films of each of the owner's actors, as the clip from the
+// middle of each film, grouped by actor name. Films without current clips are left out.
+func (r *MediaRepo) ActorClips(ctx context.Context, owner int64, perActor int) ([]shorts.ActorClip, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		select name, id, mod_time, n from (
+			select a.name, m.id, m.mod_time, mid.n, row_number() over (partition by a.id order by random()) as pick
+			from actors a
+			join media_actors ma on ma.actor_id = a.id
+			join media m on m.id = ma.media_id and m.missing_since is null and m.binned_at is null
+			join video_metadata vm on vm.media_id = m.id and vm.shorts_source_mod_time = m.mod_time
+			cross join lateral (
+				select (array_agg(s.n order by s.n))[count(*) / 2 + 1] as n from video_shorts s where s.media_id = m.id
+			) mid
+			where m.owner_id = $1 and mid.n is not null
+		) picked
+		where pick <= $2
+		order by name, pick`, owner, perActor)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []shorts.ActorClip
+	for rows.Next() {
+		var (
+			c   shorts.ActorClip
+			id  int64
+			mod time.Time
+		)
+		if err := rows.Scan(&c.Name, &id, &mod, &c.N); err != nil {
+			return nil, err
+		}
+		c.MediaID = strconv.FormatInt(id, 10)
+		c.Version = strconv.FormatInt(mod.UnixMilli(), 10)
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// ReferencedCachePaths lists every thumbnail, preview, storyboard and clip still in use: those of
+// visible or binned items and of items missing for less than the grace period (a drive may come back).
 func (r *MediaRepo) ReferencedCachePaths(ctx context.Context, missingBefore time.Time) (map[string]bool, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		with kept as (select id from media where missing_since is null or missing_since > $1)
 		select vm.thumbnail_path from video_metadata vm join kept on kept.id = vm.media_id where vm.thumbnail_path is not null
 		union all
 		select vm.preview_path from video_metadata vm join kept on kept.id = vm.media_id where vm.preview_path is not null
+		union all
+		select vm.storyboard_path from video_metadata vm join kept on kept.id = vm.media_id where vm.storyboard_path is not null
 		union all
 		select s.path from video_shorts s join kept on kept.id = s.media_id`, missingBefore)
 	if err != nil {

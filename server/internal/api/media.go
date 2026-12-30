@@ -22,6 +22,7 @@ type mediaHandlers struct {
 type listResponse struct {
 	Items      []media.Media `json:"items"`
 	NextCursor string        `json:"nextCursor,omitempty"`
+	Total      *int          `json:"total,omitempty"` // of all pages; on the first page only
 }
 
 const (
@@ -58,13 +59,13 @@ func (h *mediaHandlers) list(w http.ResponseWriter, r *http.Request) error {
 	if len(f.Query) > maxActorLen {
 		return validation("q must be at most %d bytes", maxActorLen)
 	}
-	switch q.Get("sort") {
-	case "", "title":
+	switch s := media.Sort(q.Get("sort")); s {
+	case "":
 		f.Sort = media.SortTitle
-	case "recent":
-		f.Sort = media.SortRecent
+	case media.SortTitle, media.SortRecent, media.SortDuration, media.SortPlayed:
+		f.Sort = s
 	default:
-		return validation("sort must be title or recent")
+		return validation("sort must be title, recent, duration or played")
 	}
 	limit := defaultLimit
 	if v := q.Get("limit"); v != "" {
@@ -97,7 +98,17 @@ func (h *mediaHandlers) list(w http.ResponseWriter, r *http.Request) error {
 	if err := attachProgress(r, h.progress, items); err != nil {
 		return err
 	}
-	respondJSONCached(w, r, listResponse{Items: items, NextCursor: next})
+	res := listResponse{Items: items, NextCursor: next}
+	if f.After == nil {
+		n := len(items)
+		if next != "" { // otherwise this page is all there is
+			if n, err = h.repo.Count(r.Context(), userID(r), f); err != nil {
+				return err
+			}
+		}
+		res.Total = &n
+	}
+	respondJSONCached(w, r, res)
 	return nil
 }
 

@@ -29,6 +29,19 @@ func (h *thumbHandlers) thumbnail(w http.ResponseWriter, r *http.Request) error 
 		r.SetPathValue("n", "1")
 		return h.comics.page(w, r)
 	}
+	return h.videoThumbnail(w, r, m)
+}
+
+// binThumbnail is thumbnail for an item in the bin, which every other endpoint hides.
+func (h *thumbHandlers) binThumbnail(w http.ResponseWriter, r *http.Request) error {
+	m, err := h.repo.GetBinned(r.Context(), userID(r), r.PathValue("id"))
+	if err != nil {
+		return err
+	}
+	return h.videoThumbnail(w, r, m)
+}
+
+func (h *thumbHandlers) videoThumbnail(w http.ResponseWriter, r *http.Request, m media.Media) error {
 	if m.Video == nil || m.Video.ThumbPath == "" || h.cache == nil {
 		w.Header().Set("Retry-After", "5")
 		w.Header().Set("Cache-Control", "no-store")

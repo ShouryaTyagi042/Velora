@@ -20,10 +20,14 @@ type entry struct {
 	missing  bool
 }
 
+func (e *entry) binned() bool { return e.m.BinnedAt != nil }
+
 // Store is safe for concurrent use: handlers read while a scan writes.
 type Store struct {
 	mu    sync.RWMutex
 	items map[string]*entry // by ID (= Fingerprint here)
+	// played is the progress store to ask for SortPlayed; set by NewProgress.
+	played *Progress
 }
 
 // DefaultOwner owns seeded items that name no owner: the user the API assumes when auth is off.
@@ -55,15 +59,36 @@ func clone(m media.Media) media.Media {
 	return m
 }
 
-// List returns the items matching f in a new slice sorted by title (case-insensitive), then id.
+func matches(m media.Media, f media.ListFilter) bool {
+	if (f.Kind != "" && m.Kind != f.Kind) || (f.Actor != "" && !m.HasActor(f.Actor)) {
+		return false
+	}
+	q := strings.ToLower(f.Query)
+	return strings.Contains(strings.ToLower(m.Title), q) || slices.ContainsFunc(m.Actors, func(a media.ActorTag) bool {
+		return strings.Contains(strings.ToLower(a.Name), q)
+	})
+}
+
+// Count returns how many items match f.
+func (s *Store) Count(ctx context.Context, owner int64, f media.ListFilter) (int, error) {
+	f.Limit, f.After = 0, nil
+	all, err := s.List(ctx, owner, f)
+	return len(all), err
+}
+
+func lengthOf(m media.Media) int64 {
+	if m.Video == nil {
+		return 0
+	}
+	return m.Video.DurationMs
+}
+
+// List returns the items matching f in a new slice, in f.Sort order.
 func (s *Store) List(ctx context.Context, owner int64, f media.ListFilter) ([]media.Media, error) {
 	s.mu.RLock()
 	out := make([]media.Media, 0, len(s.items))
 	for _, e := range s.items {
-		if e.missing || e.m.OwnerID != owner || (f.Kind != "" && e.m.Kind != f.Kind) || (f.Actor != "" && !e.m.HasActor(f.Actor)) {
-			continue
-		}
-		if f.Query != "" && !strings.Contains(strings.ToLower(e.m.Title), strings.ToLower(f.Query)) {
+		if e.missing || e.binned() || e.m.OwnerID != owner || !matches(e.m, f) {
 			continue
 		}
 		out = append(out, clone(e.m))
@@ -73,14 +98,32 @@ func (s *Store) List(ctx context.Context, owner int64, f media.ListFilter) ([]me
 	order := func(a, b media.Media) int {
 		return cmp.Or(cmp.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title)), cmp.Compare(a.ID, b.ID))
 	}
-	if f.Sort == media.SortRecent {
+	switch f.Sort {
+	case media.SortRecent:
 		order = func(a, b media.Media) int {
 			return cmp.Or(b.AddedAt.Compare(a.AddedAt), cmp.Compare(b.ID, a.ID))
+		}
+	case media.SortDuration:
+		order = func(a, b media.Media) int {
+			return cmp.Or(cmp.Compare(lengthOf(b), lengthOf(a)), cmp.Compare(b.ID, a.ID))
+		}
+	case media.SortPlayed:
+		for i := range out {
+			if s.played == nil {
+				break
+			}
+			if p, err := s.played.Get(ctx, owner, out[i].ID); err == nil {
+				out[i].PlayedAt = p.UpdatedAt
+			}
+		}
+		order = func(a, b media.Media) int {
+			return cmp.Or(b.PlayedAt.Compare(a.PlayedAt), cmp.Compare(b.ID, a.ID))
 		}
 	}
 	slices.SortFunc(out, order)
 	if f.After != nil {
-		pivot := media.Media{Title: f.After.Title, AddedAt: f.After.AddedAt, ID: f.After.ID}
+		pivot := media.Media{Title: f.After.Title, AddedAt: f.After.AddedAt, PlayedAt: f.After.PlayedAt, ID: f.After.ID,
+			Video: &media.VideoMeta{DurationMs: f.After.DurationMs}}
 		i := 0
 		for i < len(out) && order(out[i], pivot) <= 0 {
 			i++
@@ -93,12 +136,21 @@ func (s *Store) List(ctx context.Context, owner int64, f media.ListFilter) ([]me
 	return out, nil
 }
 
-func (s *Store) get(owner int64, id string) (*entry, error) {
+// find returns an item in or out of the bin.
+func (s *Store) find(owner int64, id string) (*entry, error) {
 	e, ok := s.items[id]
 	if !ok || e.missing || e.m.OwnerID != owner {
 		return nil, fmt.Errorf("memstore: get %q: %w", id, media.ErrNotFound)
 	}
 	return e, nil
+}
+
+func (s *Store) get(owner int64, id string) (*entry, error) {
+	e, err := s.find(owner, id)
+	if err == nil && e.binned() {
+		return nil, fmt.Errorf("memstore: %q is in the bin: %w", id, media.ErrNotFound)
+	}
+	return e, err
 }
 
 // Get returns the item with id, or an error wrapping media.ErrNotFound.
@@ -124,7 +176,7 @@ func (s *Store) Sync(ctx context.Context, owner int64, found []media.Media, seen
 		m.ID = m.Fingerprint
 		m.OwnerID = owner
 		if old, ok := s.items[m.ID]; ok {
-			m.AddedAt = old.m.AddedAt
+			m.AddedAt, m.BinnedAt = old.m.AddedAt, old.m.BinnedAt
 			for _, a := range old.m.Actors {
 				if a.Source == media.ActorManual && !m.HasActor(a.Name) {
 					m.Actors = append(m.Actors, a)
@@ -149,22 +201,37 @@ func (s *Store) Sync(ctx context.Context, owner int64, found []media.Media, seen
 	return st, nil
 }
 
-// ListActors counts visible videos per actor, by name.
+// ListActors sums up visible videos per actor, by name.
 func (s *Store) ListActors(ctx context.Context, owner int64) ([]media.ActorCount, error) {
 	s.mu.RLock()
-	counts := map[string]int{}
+	counts := map[string]*media.ActorCount{}
+	faces := map[string]media.Media{}
 	for _, e := range s.items {
-		if e.missing || e.m.OwnerID != owner {
+		if e.missing || e.binned() || e.m.OwnerID != owner {
 			continue
 		}
 		for _, a := range e.m.Actors {
-			counts[a.Name]++
+			c := counts[a.Name]
+			if c == nil {
+				c = &media.ActorCount{Name: a.Name}
+				counts[a.Name] = c
+			}
+			c.VideoCount++
+			c.DurationMs += lengthOf(e.m)
+			if e.m.Video == nil || !e.m.Video.HasThumbnail {
+				continue
+			}
+			if best, ok := faces[a.Name]; !ok || cmp.Or(cmp.Compare(len(e.m.Actors), len(best.Actors)),
+				e.m.AddedAt.Compare(best.AddedAt), cmp.Compare(e.m.ID, best.ID)) < 0 {
+				faces[a.Name] = e.m
+				c.Portrait = &media.Portrait{MediaID: e.m.ID, Version: e.m.Version()}
+			}
 		}
 	}
 	s.mu.RUnlock()
 	out := make([]media.ActorCount, 0, len(counts))
-	for name, n := range counts {
-		out = append(out, media.ActorCount{Name: name, VideoCount: n})
+	for _, c := range counts {
+		out = append(out, *c)
 	}
 	slices.SortFunc(out, func(a, b media.ActorCount) int { return cmp.Compare(a.Name, b.Name) })
 	return out, nil

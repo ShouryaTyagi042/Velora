@@ -125,3 +125,42 @@ func TestShort(t *testing.T) {
 		t.Fatalf("audio channels = %q, %v", out, err)
 	}
 }
+
+func TestStoryboardLayout(t *testing.T) {
+	for d, want := range map[time.Duration]Sheet{
+		500 * time.Millisecond:   {Interval: time.Second, Count: 1, Columns: 1, Rows: 1},
+		4 * time.Second:          {Interval: time.Second, Count: 4, Columns: 4, Rows: 1},
+		25500 * time.Millisecond: {Interval: time.Second, Count: 26, Columns: 10, Rows: 3},
+		2 * time.Hour:            {Interval: 72 * time.Second, Count: 100, Columns: 10, Rows: 10},
+	} {
+		if got := StoryboardLayout(d); got != want {
+			t.Errorf("%v: %+v, want %+v", d, got, want)
+		}
+	}
+	for d := time.Millisecond; d < 4*time.Hour; d += 977 * time.Millisecond { // every moment has a tile
+		if s := StoryboardLayout(d); s.Count > 100 || s.Interval*time.Duration(s.Count) < d-100*time.Millisecond {
+			t.Fatalf("%v: %+v", d, s)
+		}
+	}
+}
+
+func TestStoryboard(t *testing.T) {
+	tools, src := fixture(t)
+	dst := filepath.Join(t.TempDir(), "storyboards", "x.jpg")
+	s, err := tools.Storyboard(context.Background(), src, dst, 4*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Count != 4 || s.TileWidth != 320 || s.TileHeight != 240 {
+		t.Fatalf("sheet = %+v", s)
+	}
+	// The container claims more than there is: the sheet is still filled.
+	if s, err = tools.Storyboard(context.Background(), src, dst, 12*time.Second); err != nil || s.Rows != 2 || s.TileHeight != 240 {
+		t.Fatalf("short file = %+v, %v", s, err)
+	}
+	junk := filepath.Join(t.TempDir(), "junk.mp4")
+	os.WriteFile(junk, []byte("not a video"), 0o644)
+	if _, err := tools.Storyboard(context.Background(), junk, dst, time.Minute); err == nil {
+		t.Fatal("storyboard of junk succeeded")
+	}
+}

@@ -12,7 +12,10 @@ import (
 	"github.com/ShouryaTyagi042/Velora/server/internal/shorts"
 )
 
-type fakeShorts struct{ items []shorts.FeedItem }
+type fakeShorts struct {
+	items  []shorts.FeedItem
+	actors []shorts.ActorClip
+}
 
 func (f fakeShorts) ShortsFeed(_ context.Context, _ int64, _ string, after *shorts.FeedCursor, limit int) ([]shorts.FeedItem, error) {
 	start := 0
@@ -25,6 +28,10 @@ func (f fakeShorts) ShortsFeed(_ context.Context, _ int64, _ string, after *shor
 	}
 	end := min(start+limit, len(f.items))
 	return f.items[start:end], nil
+}
+
+func (f fakeShorts) ActorClips(context.Context, int64, int) ([]shorts.ActorClip, error) {
+	return f.actors, nil
 }
 
 func (f fakeShorts) ShortClip(context.Context, int64, string, int) (string, string, error) {
@@ -73,5 +80,29 @@ func TestShortsFeedEndpoint(t *testing.T) {
 	}
 	if rec := get("/api/shorts/1/x.mp4"); rec.Code != 404 {
 		t.Errorf("junk clip name = %d", rec.Code)
+	}
+}
+
+func TestActorClipsEndpoint(t *testing.T) {
+	cache, _ := os.OpenRoot(t.TempDir())
+	defer cache.Close()
+	get := func(store fakeShorts) string {
+		rec := httptest.NewRecorder()
+		NewHandler(Deps{Media: memstore.New(), Cache: cache, Shorts: store}).
+			ServeHTTP(rec, httptest.NewRequest("GET", "/api/shorts/actors", nil))
+		if rec.Code != 200 || rec.Header().Get("Cache-Control") != "private, no-store" {
+			t.Fatalf("status %d, headers %v", rec.Code, rec.Header())
+		}
+		return strings.TrimSpace(rec.Body.String())
+	}
+	got := get(fakeShorts{actors: []shorts.ActorClip{
+		{Name: "A", MediaID: "1", Version: "9", N: 1}, {Name: "A", MediaID: "2", Version: "8", N: 0}, {Name: "B", MediaID: "1", Version: "9", N: 1},
+	}})
+	want := `{"items":[{"name":"A","clipUrls":["/api/shorts/1/1.mp4?v=9","/api/shorts/2/0.mp4?v=8"]},{"name":"B","clipUrls":["/api/shorts/1/1.mp4?v=9"]}]}`
+	if got != want {
+		t.Errorf("got %s\nwant %s", got, want)
+	}
+	if got := get(fakeShorts{}); got != `{"items":[]}` {
+		t.Errorf("nobody has clips: %s", got)
 	}
 }

@@ -355,6 +355,64 @@ func TestShortsFeedPaging(t *testing.T) {
 	}
 }
 
+func TestActorClips(t *testing.T) {
+	db := fresh(t)
+	ctx := context.Background()
+	r := NewMediaRepo(db)
+	mod := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	var found []media.Media
+	for i := range 5 {
+		found = append(found, media.Media{Fingerprint: fmt.Sprintf("v%d", i), Kind: media.KindVideo, Title: fmt.Sprintf("V%d", i),
+			RelPath: fmt.Sprintf("movies/a/v%d.mp4", i), SizeBytes: 1, ModTime: mod, Actors: []media.ActorTag{{Name: "A", Source: media.ActorFromFolder}}})
+	}
+	r.Sync(ctx, 1, found, mod)
+	ids := map[string]string{}
+	for _, m := range mustList(t, r) {
+		ids[m.Title] = m.ID
+		r.SetVideoMetadata(ctx, m.ID, media.VideoMeta{DurationMs: 600_000}, mod)
+	}
+	set := func(title string, clips int) {
+		var g []shorts.Generated
+		for n := range clips {
+			g = append(g, shorts.Generated{Clip: shorts.Clip{N: n, StartMs: int64(n) * 1000, DurationMs: 1000}, Path: fmt.Sprintf("%s-%d", title, n)})
+		}
+		if err := r.SetShorts(ctx, ids[title], g, mod); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set("V0", 3)
+	set("V1", 1)
+	set("V2", 3)
+	set("V3", 3) // binned below; V4 has no clips yet
+	if _, err := db.ExecContext(ctx, `update media set binned_at = now() where id = $1`, ids["V3"]); err != nil {
+		t.Fatal(err)
+	}
+	clips := func(owner int64, per int) map[string]int {
+		got, err := r.ActorClips(ctx, owner, per)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]int{}
+		for _, c := range got {
+			if c.Name != "A" || c.Version == "" {
+				t.Fatalf("clip = %+v", c)
+			}
+			out[c.MediaID] = c.N
+		}
+		return out
+	}
+	want := map[string]int{ids["V0"]: 1, ids["V1"]: 0, ids["V2"]: 1} // the middle clip of each
+	if got := clips(1, 6); fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("clips = %v, want %v", got, want)
+	}
+	if got := clips(1, 2); len(got) != 2 {
+		t.Fatalf("at most two asked for: %v", got)
+	}
+	if got := clips(2, 6); len(got) != 0 {
+		t.Fatalf("someone else's films: %v", got)
+	}
+}
+
 // Drill 9: a migration that fails must leave the database at the previous version, untouched.
 func TestFailedMigrationRollsBack(t *testing.T) {
 	db := fresh(t)
@@ -378,5 +436,128 @@ func TestFailedMigrationRollsBack(t *testing.T) {
 	db.QueryRow(`select exists (select 1 from information_schema.tables where table_name = 'half_done')`).Scan(&exists)
 	if exists {
 		t.Fatal("a failed migration left a table behind")
+	}
+}
+
+func TestStoryboardLifecycleAndPurge(t *testing.T) {
+	db := fresh(t)
+	ctx := context.Background()
+	r := NewMediaRepo(db)
+	mod := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	v := media.Media{Fingerprint: "f", Kind: media.KindVideo, Title: "V", RelPath: "one/movies/v.mp4", SizeBytes: 1, ModTime: mod}
+	r.Sync(ctx, 1, []media.Media{v}, mod)
+	id := mustList(t, r)[0].ID
+	r.SetVideoMetadata(ctx, id, media.VideoMeta{DurationMs: 60_000, ThumbPath: "thumbs/f.jpg"}, mod)
+	for range 3 {
+		if p, _ := r.PendingStoryboards(ctx, 10, 3); len(p) != 1 {
+			t.Fatalf("pending = %+v", p)
+		}
+		if err := r.RecordStoryboardFailure(ctx, id, "boom", mod); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if p, _ := r.PendingStoryboards(ctx, 10, 3); len(p) != 0 {
+		t.Fatalf("retried past max: %v", p)
+	}
+	sheet := media.Storyboard{IntervalMs: 1000, Count: 60, Columns: 10, Rows: 6, TileWidth: 320, TileHeight: 180}
+	if err := r.SetStoryboard(ctx, id, "storyboards/f.jpg", sheet, mod); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := r.Get(ctx, 1, id)
+	if got.Video.Storyboard == nil || *got.Video.Storyboard != sheet || got.Video.StoryboardPath != "storyboards/f.jpg" {
+		t.Fatalf("video = %+v", got.Video)
+	}
+	r.SetShorts(ctx, id, []shorts.Generated{{Clip: shorts.Clip{N: 0, StartMs: 1, DurationMs: 30_000}, Path: "shorts/f/0.mp4"}}, mod)
+	NewProgressRepo(db).PutVideo(ctx, 1, id, 5_000, 60_000, mod)
+	r.AddActor(ctx, 1, id, "M")
+
+	r.MoveToBin(ctx, 1, id)
+	if refs, _ := r.ReferencedCachePaths(ctx, mod); len(refs) != 3 || !refs["storyboards/f.jpg"] {
+		t.Fatalf("binned item's files up for cleanup: %v", refs)
+	}
+	if feed, _ := r.ShortsFeed(ctx, 1, "s", nil, 10); len(feed) != 0 {
+		t.Fatalf("binned video in Shorts: %+v", feed)
+	}
+	if _, _, err := r.ShortClip(ctx, 1, id, 0); !errors.Is(err, media.ErrNotFound) {
+		t.Fatalf("binned clip served: %v", err)
+	}
+	if w, _ := NewProgressRepo(db).Continue(ctx, 1, media.KindVideo, 10); len(w) != 0 {
+		t.Fatalf("binned video in Continue: %+v", w)
+	}
+	cached, err := r.Purge(ctx, 1, id, func(string) error { return nil })
+	if err != nil || len(cached) != 3 {
+		t.Fatalf("purge = %v, %v", cached, err)
+	}
+	var n int
+	db.QueryRow(`select (select count(*) from media) + (select count(*) from video_metadata) + (select count(*) from video_shorts)
+		+ (select count(*) from watch_progress) + (select count(*) from media_actors)`).Scan(&n)
+	if n != 0 {
+		t.Fatalf("%d rows left behind", n)
+	}
+}
+
+// What the contract tests can't reach: portraits, and the sorts over lengths and progress.
+func TestPortraitsAndSorts(t *testing.T) {
+	db := fresh(t)
+	ctx := context.Background()
+	r := NewMediaRepo(db)
+	mod := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	film := func(title string) media.Media {
+		return media.Media{Fingerprint: title, Kind: media.KindVideo, Title: title, RelPath: "one/movies/A/" + title + ".mp4",
+			SizeBytes: 1, ModTime: mod, Actors: []media.ActorTag{{Name: "A", Source: media.ActorFromFolder}}}
+	}
+	// Added one after the other, so "added first" is known.
+	r.Sync(ctx, 1, []media.Media{film("shared")}, mod)
+	r.Sync(ctx, 1, []media.Media{film("shared"), film("solo")}, mod.Add(time.Hour))
+	r.Sync(ctx, 1, []media.Media{film("shared"), film("solo"), film("newer")}, mod.Add(2*time.Hour))
+	ids := map[string]string{}
+	for _, m := range mustList(t, r) {
+		ids[m.Title] = m.ID
+	}
+	r.AddActor(ctx, 1, ids["shared"], "B")
+
+	if a, err := r.ListActors(ctx, 1); err != nil || a[0].Portrait != nil || a[0].DurationMs != 0 {
+		t.Fatalf("portrait before any thumbnail: %+v, %v", a, err)
+	}
+	for title, ms := range map[string]int64{"shared": 3000, "solo": 1000, "newer": 2000} {
+		if err := r.SetVideoMetadata(ctx, ids[title], media.VideoMeta{DurationMs: ms, ThumbPath: "thumbs/" + title}, mod); err != nil {
+			t.Fatal(err)
+		}
+	}
+	actors, err := r.ListActors(ctx, 1)
+	if err != nil || len(actors) != 2 {
+		t.Fatalf("actors = %+v, %v", actors, err)
+	}
+	version := media.Media{ModTime: mod}.Version()
+	if a := actors[0]; a.VideoCount != 3 || a.DurationMs != 6000 || a.Portrait == nil || *a.Portrait != (media.Portrait{MediaID: ids["solo"], Version: version}) {
+		t.Errorf("A should be shown by the oldest video they are alone in: %+v %+v", a, a.Portrait)
+	}
+	if b := actors[1]; b.VideoCount != 1 || b.Portrait == nil || b.Portrait.MediaID != ids["shared"] {
+		t.Errorf("B = %+v", b)
+	}
+
+	NewProgressRepo(db).PutVideo(ctx, 1, ids["solo"], 100, 1000, mod.Add(time.Minute))
+	NewProgressRepo(db).PutVideo(ctx, 1, ids["shared"], 100, 3000, mod)
+	for sort, want := range map[media.Sort]string{
+		media.SortDuration: "[shared newer solo]",
+		media.SortPlayed:   "[solo shared newer]",
+	} {
+		var got []string
+		f := media.ListFilter{Sort: sort, Limit: 1}
+		for range 5 {
+			page, err := r.List(ctx, 1, f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(page) == 0 {
+				break
+			}
+			got = append(got, page[0].Title)
+			c := media.CursorAfter(page[0])
+			f.After = &c
+		}
+		if fmt.Sprint(got) != want {
+			t.Errorf("%s = %v; want %s", sort, got, want)
+		}
 	}
 }

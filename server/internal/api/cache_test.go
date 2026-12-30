@@ -54,6 +54,17 @@ func TestListETagAndPagination(t *testing.T) {
 	if recent.Items[0].Title != "T4" || recent.NextCursor == "" {
 		t.Fatalf("recent = %+v", recent)
 	}
+	if recent.Total == nil || *recent.Total != 5 {
+		t.Fatalf("total on the first page = %v; want 5 (of all pages)", recent.Total)
+	}
+	if second := decodeBody[listResponse](t, get("/api/media?sort=recent&limit=1&after="+recent.NextCursor, "")); second.Total != nil {
+		t.Fatalf("total counted again on page 2: %d", *second.Total)
+	}
+	for _, sort := range []string{"duration", "played"} {
+		if rec := get("/api/media?sort="+sort, ""); rec.Code != 200 {
+			t.Errorf("sort=%s = %d", sort, rec.Code)
+		}
+	}
 	for _, bad := range []string{"sort=junk", "limit=0", "limit=201", "limit=x", "after=!!!", "after=bm90IGpzb24"} {
 		if rec := get("/api/media?"+bad, ""); rec.Code != 400 {
 			t.Errorf("%s = %d", bad, rec.Code)

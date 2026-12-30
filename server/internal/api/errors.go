@@ -47,13 +47,19 @@ func toAPIError(err error) *Error {
 	case errors.Is(err, media.ErrNotFound):
 		return &Error{Status: http.StatusNotFound, Code: "not_found", Message: "not found", Err: err}
 	case errors.Is(err, media.ErrNotVideo):
-		return &Error{Status: http.StatusBadRequest, Code: "validation", Message: "only videos have actors", Err: err}
+		return &Error{Status: http.StatusBadRequest, Code: "validation", Message: "this only works for videos", Err: err}
 	case errors.Is(err, media.ErrFolderActor):
 		return &Error{Status: http.StatusConflict, Code: "conflict",
 			Message: "this actor comes from the folder name; rename or move the folder instead", Err: err}
 	case errors.Is(err, library.ErrNoFolder):
 		return &Error{Status: http.StatusNotFound, Code: "not_found",
 			Message: "your account has no media folder yet: add movies/ or comics/ under your folder in the library", Err: err}
+	case errors.Is(err, library.ErrReadOnly):
+		return &Error{Status: http.StatusConflict, Code: "conflict",
+			Message: "the server isn't allowed to delete files in the media folder; give its user write access", Err: err}
+	case errors.Is(err, library.ErrOffline):
+		return &Error{Status: http.StatusConflict, Code: "conflict",
+			Message: "your media folder isn't there; connect its drive and try again", Err: err}
 	case unavailable(err):
 		return &Error{Status: http.StatusServiceUnavailable, Code: "unavailable",
 			Message: "the database is unreachable; try again shortly", Err: err}

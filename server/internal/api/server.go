@@ -31,6 +31,7 @@ type Deps struct {
 	Shorts   ShortsStore       // nil disables the shorts endpoints
 	Metrics  *metrics.Registry // nil disables /metrics and request metrics
 	Health   []Check           // readiness checks behind GET /health
+	Bin      Deleter           // nil disables deleting for good; the bin itself always works
 	Limits   *RateLimits       // nil: no per-user/IP rate limits (login keeps its own)
 	// TrustProxy reads the client IP from X-Forwarded-For (behind Caddy, M16).
 	TrustProxy bool
@@ -47,6 +48,14 @@ func NewHandler(d Deps) http.Handler {
 	mux.Handle("GET /api/media", HandlerE(m.list))
 	mux.Handle("GET /api/media/{id}", HandlerE(m.get))
 
+	bh := &binHandlers{repo: d.Media, deleter: d.Bin}
+	mux.Handle("POST /api/media/{id}/bin", HandlerE(bh.add))
+	mux.Handle("GET /api/bin", HandlerE(bh.list))
+	mux.Handle("POST /api/bin/{id}/restore", HandlerE(bh.restore))
+	if d.Bin != nil {
+		mux.Handle("POST /api/bin/delete", HandlerE(bh.delete))
+	}
+
 	if d.Progress != nil {
 		ph := &progressHandlers{media: d.Media, progress: d.Progress, now: time.Now}
 		mux.Handle("PUT /api/media/{id}/progress", HandlerE(ph.put))
@@ -57,6 +66,7 @@ func NewHandler(d Deps) http.Handler {
 	if d.Shorts != nil && d.Cache != nil {
 		sh := &shortsHandlers{store: d.Shorts, cache: d.Cache}
 		mux.Handle("GET /api/shorts", HandlerE(sh.feed))
+		mux.Handle("GET /api/shorts/actors", HandlerE(sh.actors))
 		mux.Handle("GET /api/shorts/{id}/{file}", HandlerE(sh.clip))
 	}
 
@@ -73,6 +83,8 @@ func NewHandler(d Deps) http.Handler {
 		th := &thumbHandlers{repo: d.Media, cache: d.Cache, comics: ch}
 		mux.Handle("GET /api/media/{id}/thumbnail", HandlerE(th.thumbnail))
 		mux.Handle("GET /api/media/{id}/preview", HandlerE(th.preview))
+		mux.Handle("GET /api/media/{id}/storyboard", HandlerE(th.storyboard))
+		mux.Handle("GET /api/bin/{id}/thumbnail", HandlerE(th.binThumbnail))
 	}
 	if d.Library != nil {
 		mux.Handle("POST /api/scan", HandlerE(scanHandler(d.Library, d.Jobs)))

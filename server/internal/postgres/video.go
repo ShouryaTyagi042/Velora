@@ -16,7 +16,7 @@ func (r *MediaRepo) PendingVideos(ctx context.Context, limit, maxAttempts int) (
 		select m.id, m.fingerprint, m.rel_path, m.mod_time
 		from media m
 		left join video_metadata vm on vm.media_id = m.id
-		where m.kind = 'video' and m.missing_since is null
+		where m.kind = 'video' and m.missing_since is null and m.binned_at is null
 		  and (vm.media_id is null
 		       or vm.source_mod_time is distinct from m.mod_time
 		       or (vm.extracted_at is null and vm.attempts < $2))

@@ -55,6 +55,20 @@ type VideoMeta struct {
 	ThumbPath    string  `json:"-"` // relative to the cache dir
 	HasPreview   bool    `json:"hasPreview"`
 	PreviewPath  string  `json:"-"` // relative to the cache dir
+
+	Storyboard     *Storyboard `json:"storyboard,omitempty"` // seek-bar thumbnails; nil until generated
+	StoryboardPath string      `json:"-"`                    // relative to the cache dir
+}
+
+// Storyboard is the layout of a video's sheet of seek thumbnails: tiles left to right, top to
+// bottom. Tile i shows the film between i*IntervalMs and (i+1)*IntervalMs.
+type Storyboard struct {
+	IntervalMs int64 `json:"intervalMs"`
+	Count      int   `json:"count"`
+	Columns    int   `json:"columns"`
+	Rows       int   `json:"rows"`
+	TileWidth  int   `json:"tileWidth"`
+	TileHeight int   `json:"tileHeight"`
 }
 
 // PendingVideo is a video whose metadata is missing or older than its file.
@@ -88,6 +102,11 @@ type Media struct {
 	// Unreadable: ffprobe failed on every attempt for this version of the file (corrupt or an
 	// unsupported container). The app says so instead of "preparing" forever.
 	Unreadable bool `json:"unreadable,omitempty"`
+	// BinnedAt is when the owner moved it to the bin; nil everywhere but in the bin.
+	BinnedAt *time.Time `json:"binnedAt,omitempty"`
+	// PlayedAt is the owner's last watch or read. Set only by a list sorted by SortPlayed, whose
+	// cursor needs it; zero when never played. Clients read progress.updatedAt instead.
+	PlayedAt time.Time `json:"-"`
 }
 
 // Progress is where one user is in one item (package progress has the rules and the store).
@@ -138,6 +157,17 @@ func (m Media) HasActor(name string) bool {
 type ActorCount struct {
 	Name       string `json:"name"`
 	VideoCount int    `json:"videoCount"`
+	DurationMs int64  `json:"durationMs"` // of all their videos together, as far as it is known
+	// Portrait is the video whose thumbnail stands for this actor; nil until one has a thumbnail.
+	Portrait *Portrait `json:"portrait,omitempty"`
+}
+
+// Portrait points at a video's existing thumbnail: there are no pictures of actors as such.
+// Stores choose the video with the fewest actors (so it shows this person, not a co-star), then
+// the one added first (so the face doesn't change with every new film).
+type Portrait struct {
+	MediaID string `json:"mediaId"`
+	Version string `json:"version"`
 }
 
 // SyncStats is what one Sync changed.
@@ -149,7 +179,7 @@ type SyncStats struct {
 var (
 	// ErrNotFound: no item (or no such actor link) has the requested id.
 	ErrNotFound = errors.New("media: not found")
-	// ErrNotVideo: the operation only applies to videos.
+	// ErrNotVideo: the operation (actors, the bin) only applies to videos.
 	ErrNotVideo = errors.New("media: not a video")
 	// ErrFolderActor: the link comes from the folder layout; rename the folder instead.
 	ErrFolderActor = errors.New("media: actor comes from the folder")

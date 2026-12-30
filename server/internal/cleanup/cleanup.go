@@ -29,7 +29,7 @@ type Report struct {
 }
 
 // Dirs are the cache subdirectories cleanup owns. Anything else in the cache dir is left alone.
-var Dirs = []string{"thumbs", "previews", "shorts"}
+var Dirs = []string{"thumbs", "previews", "storyboards", "shorts"}
 
 // Run cleans cacheDir. Files younger than minAge are never touched, so a file renamed into
 // place a moment before its database row is written isn't mistaken for an orphan. At startup

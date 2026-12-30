@@ -44,9 +44,12 @@ probes new or changed videos with ffprobe and grabs a frame at 10% with ffmpeg, 
 at a time. Results are keyed on the file's mod time, so unchanged files are never re-done; a file
 ffmpeg can't read is retried at most 3 times per version. After metadata, each round runs derived
 stages through the same workers: the **preview** (four 3 s cuts at 15/35/55/75%, 360p, no audio,
-`+faststart`, into `previews/`) and the **shorts** (3 clips of 30 s spread over 10–85% of the film,
+`+faststart`, into `previews/`), the **storyboard** (one JPEG of up to 100 evenly spaced frames,
+at least 1 s apart, for the player's seek bar, into `storyboards/`; 0.2–0.6 MB per film in the
+demo library. Films over about 8 minutes use keyframes only: 1.6 s for an hour of 1080p MP4, 10 s
+for the same MKV, which has to be read whole) and the **shorts** (3 clips of 30 s spread over 10–85% of the film,
 720p + AAC, into `shorts/<fingerprint>/`; films ≤ 60 s are one whole-file clip). Media JSON gains `video`
-(`durationMs`, `width`, `height`, `codec`, `fps`, `hasThumbnail`) and `version` (for `?v=`).
+(`durationMs`, `width`, `height`, `codec`, `fps`, `hasThumbnail`, `hasPreview`, `storyboard`) and `version` (for `?v=`).
 
 ## Accounts and sessions (ADR 008)
 
@@ -62,6 +65,18 @@ One row per (user, item); `PUT` is a state, so replays are harmless. `updated_at
 timestamp more than 5 min in the future is clamped to now. A video counts as finished within 5%
 of the end (30 s to 5 min), a comic on its last page. Every `Media` response carries the
 requester's `progress`.
+
+## The bin
+
+Binning a video only sets `media.binned_at`: it disappears from lists, search, actors, Shorts and
+Continue, its other endpoints answer `404`, and a rescan leaves it binned. Restoring brings back
+its progress and actors. Nothing is ever deleted by time.
+
+`POST /api/bin/delete` is the only thing in Velora that removes a media file, and the one
+exception to "rows are never deleted" (ADR 004). It works only on items in the caller's own bin,
+goes through `os.Root` (no path can leave the library), and holds the scan lock so a scan can't
+bring the item back. The row, progress and generated files go too. If the file can't be removed
+(no write access, or the drive isn't mounted) nothing changes and the item stays in the bin.
 
 ## Performance
 
@@ -126,6 +141,7 @@ lost both. Cleanup runs at startup and hourly.
 | `limit` | 1–200 (shorts 1–50) | handler → 400 |
 | `after` / `cursor` | opaque, ≤ 1 KB | handler → 400 |
 | shorts `seed` | ≤ 64 characters | handler → 400 |
+| bin delete `ids` | 1–1000 | handler → 400 |
 | page `n` | integer, 1…pageCount | handler → 400/404 |
 | progress `durationMs` | 1 ms – 7 days; `positionMs` ≤ duration (+5 s slack, clamped) | handler → 400; DB check |
 | progress `pageCount` | 1–100 000; `page` within it | handler → 400; DB check |
@@ -197,7 +213,7 @@ needs `Authorization: Bearer <token>` — media URLs (stream, pages, thumbnails)
 | `POST /api/auth/login` `{"username","password"}` | `{"token","expiresAt","user"}`; `401` wrong credentials; `429` after 5 quick tries |
 | `POST /api/auth/logout` | `204`; the token stops working |
 | `GET /api/auth/me` | `{"id","username"}` |
-| `GET /api/media?kind=&actor=&q=&sort=title\|recent&limit=&after=` | `{"items":[Media],"nextCursor"}`: 60 per page by default (max 200); pass `nextCursor` as `after` for the next page; ETag/304 |
+| `GET /api/media?kind=&actor=&q=&sort=title\|recent\|duration\|played&limit=&after=` | `{"items":[Media],"nextCursor","total"}` (`total` of all pages, on the first one only); `q` matches titles and actors' names; 60 per page by default (max 200); pass `nextCursor` as `after` for the next page; ETag/304 |
 | `GET /api/media/{id}` | `Media`, or `404` |
 | `GET /api/media/{id}/thumbnail?v=` | JPEG for a video (`202` + `Retry-After` while extraction is pending), page 1 for a comic; immutable with the current `v` |
 | `GET\|HEAD /api/media/{id}/stream` | the video file: `200`, `206` + `Content-Range` for `Range`, `416` past the end, `304` on `If-Modified-Since`; `400` for a comic |
@@ -207,9 +223,16 @@ needs `Authorization: Bearer <token>` — media URLs (stream, pages, thumbnails)
 | `GET /api/media/{id}/progress` | the row, or `404` if never started |
 | `GET /api/continue` | `{"watching":[Media],"reading":[Media]}`: unfinished, most recent first (20 each); ETag/304 |
 | `GET /api/media/{id}/preview?v=` | the long-press montage (muted 360p MP4, ranges, immutable); `404` until generated |
+| `GET /api/media/{id}/storyboard?v=` | the sheet of seek thumbnails (JPEG, immutable), laid out as the media's `video.storyboard` says; `404` until generated |
+| `POST /api/media/{id}/bin` | `204`; hides a video everywhere but the bin; idempotent; `400` for a comic |
+| `GET /api/bin` | `{"items":[Media]}` with `binnedAt`, newest first; ETag/304 |
+| `GET /api/bin/{id}/thumbnail?v=` | the thumbnail of a binned video |
+| `POST /api/bin/{id}/restore` | `204`; idempotent |
+| `POST /api/bin/delete` `{"ids":[…]}` | **deletes the files**; `{"deleted":[id],"failed":[{"id","message"}]}`; only items already in the caller's bin |
 | `GET /api/shorts?seed=&cursor=&limit=` | `{"seed","items","nextCursor"}`: a seeded shuffle of video clips (`clipUrl`, `startMs`) and comic page runs (`pageUrls`); no seed = new shuffle |
+| `GET /api/shorts/actors` | `{"items":[{"name","clipUrls"}]}`: per actor, the middle clip of up to 6 of their films, picked at random each time; actors without clips are left out |
 | `GET /api/shorts/{id}/{n}.mp4?v=` | one clip (720p, AAC, ranges, immutable) |
-| `GET /api/actors` | `{"items":[{"name","videoCount"}]}` |
+| `GET /api/actors` | `{"items":[{"name","videoCount","durationMs","portrait":{"mediaId","version"}}]}`; `portrait` is the video whose thumbnail stands for the actor (fewest actors, then added first), absent until one has a thumbnail |
 | `POST /api/media/{id}/actors` `{"name"}` | `200` Media; idempotent; `400` for a comic or a bad name |
 | `DELETE /api/media/{id}/actors/{name}` | `204`; `409` for a folder actor; `404` if not linked |
 | `POST /api/scan` | `202 {"jobId","started"}` + `Location`; a scan already running is joined, not duplicated |

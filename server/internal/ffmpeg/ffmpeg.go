@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image/jpeg"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -251,4 +252,63 @@ func (t Tools) Short(ctx context.Context, src, dst string, start, dur time.Durat
 			"-movflags", "+faststart", "-f", "mp4", "-y", input(tmp))
 		return err
 	})
+}
+
+// Sheet is the layout of a storyboard: tiles left to right, top to bottom, tile i showing the
+// film between i and i+1 intervals.
+type Sheet struct {
+	Interval              time.Duration
+	Count, Columns, Rows  int
+	TileWidth, TileHeight int
+}
+
+const (
+	storyboardTiles   = 100 // a phone's seek bar can't aim finer than 1% anyway
+	storyboardColumns = 10
+	storyboardBox     = 320 // longest side of a tile, in pixels
+	// Below this spacing keyframes are too far apart to tell tiles apart, and the film is short
+	// enough to decode whole.
+	storyboardKeyframesFrom = 5 * time.Second
+)
+
+// StoryboardLayout spreads up to 100 tiles over a film, never closer than a second.
+func StoryboardLayout(d time.Duration) Sheet {
+	every := max((d+storyboardTiles-1)/storyboardTiles, time.Second).Round(time.Millisecond)
+	n := min(max(int((d+every-1)/every), 1), storyboardTiles)
+	return Sheet{Interval: every, Count: n, Columns: min(n, storyboardColumns), Rows: (n + storyboardColumns - 1) / storyboardColumns}
+}
+
+// Storyboard writes the seek-bar thumbnails of a film of length d as one JPEG sheet. Long films
+// decode keyframes only: in an MP4 the rest isn't even read (1.6 s for an hour of 1080p).
+func (t Tools) Storyboard(ctx context.Context, src, dst string, d time.Duration) (Sheet, error) {
+	s := StoryboardLayout(d)
+	args := []string{"-nostdin", "-hide_banner", "-loglevel", "error"}
+	if s.Interval >= storyboardKeyframesFrom {
+		args = append(args, "-discard", "nokey", "-skip_frame", "nokey")
+	}
+	// tpad repeats the last frame for as long as asked, so a file shorter than its stated
+	// duration still fills the sheet; -frames:v 1 ends the run once the sheet is full.
+	filter := fmt.Sprintf("fps=1000/%d:start_time=0,scale=iw*sar:ih,setsar=1,"+
+		"scale=%d:%d:force_original_aspect_ratio=decrease:force_divisible_by=2,"+
+		"tpad=stop_mode=clone:stop=-1,tile=%dx%d",
+		s.Interval.Milliseconds(), storyboardBox, storyboardBox, s.Columns, s.Rows)
+	err := t.atomicWrite(dst, ".jpg", func(tmp string) error {
+		if _, err := t.run(ctx, t.FFmpeg, append(args, "-i", input(src), "-map", "0:v:0", "-vf", filter,
+			"-frames:v", "1", "-q:v", "5", "-y", input(tmp))...); err != nil {
+			return err
+		}
+		// The tile size is read back, not computed: only ffmpeg knows about rotation flags.
+		f, err := os.Open(tmp)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		c, err := jpeg.DecodeConfig(f)
+		if err != nil {
+			return fmt.Errorf("storyboard sheet: %w", err)
+		}
+		s.TileWidth, s.TileHeight = c.Width/s.Columns, c.Height/s.Rows
+		return nil
+	})
+	return s, err
 }

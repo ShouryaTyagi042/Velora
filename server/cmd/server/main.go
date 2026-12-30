@@ -132,6 +132,7 @@ func run() error {
 			MinFreeBytes: minFree, FreeBytes: func() (uint64, error) { return metrics.DiskFree(cacheDir) }}
 		ext.Stages = append(ext.Stages,
 			extractor.PreviewStage(repo, tools, absMedia, cacheDir, 3),
+			extractor.StoryboardStage(repo, tools, absMedia, cacheDir, 3),
 			extractor.ShortsStage(repo, tools, absMedia, cacheDir,
 				envInt("SHORTS_CLIPS_PER_VIDEO", shorts.DefaultClips), int64(envInt("SHORTS_CLIP_MS", shorts.DefaultClipMs)), 3))
 		loops.Go(func() { ext.Run(jobsCtx) })
@@ -226,6 +227,7 @@ func run() error {
 			Progress:   postgres.NewProgressRepo(db),
 			Auth:       &auth.Service{Store: authRepo},
 			Shorts:     repo,
+			Bin:        &library.Bin{Library: lib, Store: repo, Media: root, Cache: cache},
 			Metrics:    reg,
 			TrustProxy: trustProxy,
 			CORS:       api.NewCORS(api.ParseOrigins(os.Getenv("VELORA_CORS_ORIGINS"))),

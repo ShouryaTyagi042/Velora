@@ -25,7 +25,11 @@ type Progress struct {
 }
 
 func NewProgress(repo media.Repository) *Progress {
-	return &Progress{rows: map[progressKey]progress.Progress{}, Media: repo}
+	p := &Progress{rows: map[progressKey]progress.Progress{}, Media: repo}
+	if s, ok := repo.(*Store); ok {
+		s.played = p
+	}
+	return p
 }
 
 func (s *Progress) put(ctx context.Context, user int64, p progress.Progress) (progress.Progress, error) {

@@ -17,6 +17,7 @@ import (
 type Store interface {
 	media.Repository
 	media.Syncer
+	media.Purger
 }
 
 func video(relPath, title, actor string) media.Media {
@@ -56,7 +57,11 @@ func Run(t *testing.T, fresh func(t *testing.T) Store) {
 		"AddActorRules":               testAddActorRules,
 		"RemoveActorRules":            testRemoveActorRules,
 		"KeysetPagination":            testPagination,
+		"CountIgnoresPaging":          testCount,
+		"SearchFindsActors":           testSearchActors,
 		"OwnersAreSeparate":           testOwnersSeparate,
+		"BinHidesAndRestores":         testBin,
+		"PurgeOnlyFromTheBin":         testPurge,
 	}
 	names := make([]string, 0, len(tests))
 	for n := range tests {
@@ -303,6 +308,40 @@ func testRemoveActorRules(t *testing.T, s Store) {
 	}
 }
 
+func testCount(t *testing.T, s Store) {
+	ctx := context.Background()
+	sync(t, s, t0, video("movies/A/x.mp4", "X", "A"), video("movies/A/y.mp4", "Y", "A"), comic("comics/C", "C", "1.png"))
+	first, _ := s.List(ctx, owner, media.ListFilter{Limit: 1})
+	after := media.CursorAfter(first[0])
+	for _, c := range []struct {
+		f    media.ListFilter
+		want int
+	}{
+		{media.ListFilter{}, 3},
+		{media.ListFilter{Limit: 1, After: &after}, 3},
+		{media.ListFilter{Kind: media.KindVideo}, 2},
+		{media.ListFilter{Actor: "A", Query: "y"}, 1},
+		{media.ListFilter{Actor: "nobody"}, 0},
+	} {
+		if n, err := s.Count(ctx, owner, c.f); err != nil || n != c.want {
+			t.Errorf("Count(%+v) = %d, %v; want %d", c.f, n, err, c.want)
+		}
+	}
+	if n, _ := s.Count(ctx, other, media.ListFilter{}); n != 0 {
+		t.Errorf("another owner counts %d", n)
+	}
+}
+
+func testSearchActors(t *testing.T, s Store) {
+	sync(t, s, t0, video("movies/Ada Marsh/x.mp4", "X", "Ada Marsh"), video("movies/ada.mp4", "Canada", ""), video("movies/z.mp4", "Z", ""))
+	if l := byTitle(t, s, media.ListFilter{Query: "ADA"}); len(l) != 2 || l["X"].ID == "" || l["Canada"].ID == "" {
+		t.Fatalf("q=ADA = %v", l)
+	}
+	if l := byTitle(t, s, media.ListFilter{Query: "%"}); len(l) != 0 {
+		t.Fatalf("q=%% is a wildcard: %v", l)
+	}
+}
+
 func testPagination(t *testing.T, s Store) {
 	ctx := context.Background()
 	var items []media.Media
@@ -313,7 +352,7 @@ func testPagination(t *testing.T, s Store) {
 	for i, m := range items {
 		sync(t, s, t0.Add(time.Duration(i)*time.Minute), append(items[:i:i], m)...) // added one by one: distinct added_at
 	}
-	for _, sort := range []media.Sort{media.SortTitle, media.SortRecent} {
+	for _, sort := range []media.Sort{media.SortTitle, media.SortRecent, media.SortDuration, media.SortPlayed} {
 		all, _ := s.List(ctx, owner, media.ListFilter{Sort: sort})
 		if len(all) != 8 {
 			t.Fatalf("%s: %d items", sort, len(all))
