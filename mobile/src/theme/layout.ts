@@ -30,15 +30,18 @@ export function useTabInset(): number {
 
 /**
  * Grid columns from the space there is: at least `fewest` on a phone, more on a tablet or desktop.
- * `rail`: the page sits beside the web's side navigation.
+ * `rail`: the page sits beside the web's side navigation. `end`: the right margin, if not the usual one.
  */
-export function useGrid(minCard: number, { fewest = 2, rail = true }: { fewest?: number; rail?: boolean } = {}) {
+export function useGrid(
+  minCard: number,
+  { fewest = 2, rail = true, end }: { fewest?: number; rail?: boolean; end?: number } = {},
+) {
   const wide = useWide();
   const gutter = useGutter();
   const window = useWindowDimensions().width;
   const width = rail && Platform.OS === 'web' && wide ? window - RAIL_WIDTH : window;
   const gap = wide ? space.lg : space.md;
-  const inner = width - gutter * 2;
+  const inner = width - gutter - (end ?? gutter);
   const columns = Math.max(fewest, Math.floor((inner + gap) / (minCard + gap)));
   return { columns, gap, gutter, cardWidth: Math.floor((inner - gap * (columns - 1)) / columns) };
 }

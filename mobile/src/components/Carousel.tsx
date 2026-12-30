@@ -1,6 +1,8 @@
 import { useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { FlatList, Platform, StyleSheet, View } from 'react-native';
 
+import { MAX_LIVE } from '@/hooks/useActorClips';
+import { useLiveList, type Box } from '@/live/Live';
 import { space, useColors, useGutter, useWide } from '@/theme/theme';
 
 import { IconButton } from './IconButton';
@@ -11,8 +13,8 @@ type Props<T> = {
   items: T[];
   keyOf: (item: T) => string;
   itemWidth: number;
-  /** `place`: where it stands among the cards on screen (at least half of it), from 0; -1 when it isn't. */
-  render: (item: T, place: number) => ReactElement;
+  /** `live`: play. It is one of the front cards on screen, and this row is its screen's live one. */
+  render: (item: T, live: boolean) => ReactElement;
   action?: { title: string; onPress: () => void };
   trailing?: ReactNode;
 };
@@ -26,6 +28,8 @@ export function Carousel<T>({ title, items, keyOf, itemWidth, render, action, tr
   const gutter = useGutter();
   const wide = useWide();
   const list = useRef<FlatList<T>>(null);
+  const box = useRef<Box>(null);
+  const { live, take } = useLiveList(title, box);
   const at = useRef({ x: 0, view: 0, content: 0 }); // current even when two events land together
   const [view, setView] = useState(0);
   const [content, setContent] = useState(0);
@@ -34,6 +38,7 @@ export function Carousel<T>({ title, items, keyOf, itemWidth, render, action, tr
   const step = itemWidth + space.md;
 
   const place = (change: Partial<typeof at.current>) => {
+    if (change.x !== undefined && Math.abs(change.x - at.current.x) > 1) take();
     Object.assign(at.current, change);
     const { x, view: width, content: total } = at.current;
     if (width === 0 || total === 0) return; // not laid out yet
@@ -51,7 +56,7 @@ export function Carousel<T>({ title, items, keyOf, itemWidth, render, action, tr
   const arrows = Platform.OS === 'web' && wide && content > view + 2;
 
   return (
-    <View style={styles.section}>
+    <View ref={box} collapsable={false} style={styles.section}>
       <SectionHeader title={title} action={action}>
         {trailing}
         {arrows && (
@@ -79,7 +84,7 @@ export function Carousel<T>({ title, items, keyOf, itemWidth, render, action, tr
         data={items}
         keyExtractor={keyOf}
         renderItem={({ item, index }) =>
-          render(item, index >= seen.first && index <= seen.last ? index - seen.first : -1)
+          render(item, live && index >= seen.first && index <= Math.min(seen.last, seen.first + MAX_LIVE - 1))
         }
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={{ paddingHorizontal: gutter, gap: space.md }}

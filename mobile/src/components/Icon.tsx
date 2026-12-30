@@ -29,7 +29,7 @@ const icons = {
   grid: { ios: 'square.grid.2x2', android: 'grid_view' },
   large: { ios: 'rectangle.grid.1x2', android: 'view_agenda' },
   list: { ios: 'list.bullet', android: 'view_list' },
-  wheel: { ios: 'chevron.up.chevron.down', android: 'unfold_more' },
+  actors: { ios: 'person.2', android: 'group' },
   sort: { ios: 'arrow.up.arrow.down', android: 'swap_vert' },
   show: { ios: 'eye', android: 'visibility' },
   hide: { ios: 'eye.slash', android: 'visibility_off' },

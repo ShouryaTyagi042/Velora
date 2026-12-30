@@ -23,7 +23,7 @@ import { useAsync } from '@/hooks/useAsync';
 import { useRefetchOnReturn } from '@/hooks/useRefetchOnReturn';
 import { formatTime } from '@/hooks/usePlayerStatus';
 import { openActor, playVideo, readComic } from '@/nav';
-import { PreviewProvider } from '@/preview/PreviewProvider';
+import { LiveScreen, useLive } from '@/live/Live';
 import { markFinished, resumePoint, type Resume } from '@/progress/resume';
 import {
   hitTarget,
@@ -327,6 +327,7 @@ function Details({ m, resume, onChange }: Data & { onChange: () => void }) {
   const wide = useWide();
   const gutter = useGutter();
   const isVideo = m.kind === 'video';
+  const lists = useLive();
   const padded = { paddingHorizontal: gutter };
   const picture = (
     <Pressable
@@ -365,6 +366,8 @@ function Details({ m, resume, onChange }: Data & { onChange: () => void }) {
           styles.page,
           { paddingTop: insets.top + (wide || !isVideo ? TOP : 0), paddingBottom: insets.bottom + space.xxl },
         ]}
+        onScroll={lists?.pageMoved}
+        scrollEventThrottle={64}
         keyboardShouldPersistTaps="handled">
         {wide ? (
           <View style={[styles.columns, padded]}>
@@ -438,9 +441,9 @@ export default function MediaDetails() {
     );
   if (!data) return <DetailsSkeleton c={c} />;
   return (
-    <PreviewProvider>
+    <LiveScreen>
       <Details key={id} {...data} onChange={refetch} />
-    </PreviewProvider>
+    </LiveScreen>
   );
 }
 

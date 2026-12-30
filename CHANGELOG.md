@@ -35,15 +35,23 @@ say what to do.
   brings in the Velora bar. With Reduce Motion on it stays a still.
 - "Explore actors" on Home plays: the three front cards show a silent clip of that actor and every
   few seconds fade to one from another of their films; scrolling the row starts the next ones.
-  "See all" does the same, one actor to a row (or a plain list). Reduce Motion keeps the portraits
-  still.
+  The Actors tab does the same. Reduce Motion keeps the portraits still.
 - "Explore actors" shows ten actors at random, with a button to show others.
-- "Go to actor" on the page of all actors: a wheel of names that moves the page as it turns.
+- **Actors is a tab**, in place of Videos: everyone, one to a row. Down its right edge runs a wheel
+  of letters: while a finger is on it the cards shrink into a list of names that follows the letter,
+  and on letting go they grow back at that letter. It is there when sorted by name. All videos are a
+  page now, from "All videos" on Actors and on Home; `/videos` and `/actors` lead where they did.
+- **Every row and list plays when you scroll it**: Continue watching, Recently added, actors, All
+  videos, actor pages, "More with", Search. The front three cards show silent clips of their film;
+  comics turn through their first pages. Only one list on a screen plays: scrolling a row starts it
+  and stops the rest, and scrolling the page hands over to the row in view. Off with Reduce Motion.
+- Shorts has a shuffle button: a new random order, from the top.
+- Media JSON has `video.clipCount`, how many shorts are cut from the current file. No schema change.
 - `GET /api/shorts/actors`: per actor, the middle clip of up to six of their films, picked anew on
   every request. No schema change.
 - Layouts for Videos, Comics and actor pages: Grid (two to a row on a phone), Large (one to a row)
-  and List (a title beside a small picture). Remembered, separately for videos, comics and
-  actors.
+  and List (a title beside a small picture). Remembered, separately for videos and
+  comics.
 - Player: rotates to landscape with its own controls, a new scrubber, double-tap to skip, playback
   speed, subtitle and audio track choice, an end card and a Next button (same actor, title order).
   In a browser: keyboard shortcuts, volume and full screen.

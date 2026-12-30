@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { listMedia, type Media } from '@/api/media';
@@ -14,10 +14,11 @@ import { SearchInput } from '@/components/SearchInput';
 import { SectionHeader } from '@/components/SectionHeader';
 import { CardGridSkeleton } from '@/components/Skeleton';
 import { Text } from '@/components/Text';
+import { MAX_LIVE, useActorClips } from '@/hooks/useActorClips';
 import { useActors } from '@/hooks/useActors';
 import { useAsync } from '@/hooks/useAsync';
 import { useDebounced } from '@/hooks/useDebounced';
-import { PreviewProvider } from '@/preview/PreviewProvider';
+import { LiveScreen, useLive, useLiveList, type Box } from '@/live/Live';
 import { space, useGrid, useGutter, useTabInset } from '@/theme/theme';
 
 const LIMIT = 60;
@@ -27,6 +28,7 @@ function Browse() {
   const gutter = useGutter();
   const binned = useBinned();
   const { actors, state, refetch } = useActors();
+  const { clips } = useActorClips();
   const recent = useAsync(
     async (signal) => {
       const [videos, comics] = await Promise.all([
@@ -60,7 +62,8 @@ function Browse() {
         <ActorCarousel
           title="Browse actors"
           actors={actors}
-          action={{ title: 'See all', onPress: () => router.push('/actors') }}
+          clips={clips}
+          action={{ title: 'See all', onPress: () => router.navigate('/actors') }}
         />
       )}
       {videos.length > 0 && <MediaCarousel title="Recently added" items={videos} />}
@@ -70,24 +73,53 @@ function Browse() {
 }
 
 function Results({ title, items, minCard }: { title: string; items: Media[]; minCard: number }) {
-  const { cardWidth, gap, gutter } = useGrid(minCard);
+  const { columns, cardWidth, gap, gutter } = useGrid(minCard);
   if (items.length === 0) return null;
   return (
     <View>
       <SectionHeader title={title} />
-      <View style={[styles.wrap, { columnGap: gap, paddingHorizontal: gutter }]}>
-        {items.map((m) => (
-          <MediaCard key={m.id} media={m} width={cardWidth} />
+      <View style={[styles.lines, { paddingHorizontal: gutter }]}>
+        {Array.from({ length: Math.ceil(items.length / columns) }, (_, i) => (
+          <Line
+            key={i}
+            id={`${title} ${i}`}
+            items={items.slice(i * columns, (i + 1) * columns)}
+            cardWidth={cardWidth}
+            gap={gap}
+          />
         ))}
       </View>
     </View>
   );
 }
 
+/** One line of results: the page is one column, and the line most in view plays. */
+function Line({ id, items, cardWidth, gap }: { id: string; items: Media[]; cardWidth: number; gap: number }) {
+  const box = useRef<Box>(null);
+  const { live } = useLiveList(id, box);
+  return (
+    <View ref={box} collapsable={false} style={[styles.line, { columnGap: gap }]}>
+      {items.map((m, i) => (
+        <MediaCard key={m.id} media={m} width={cardWidth} live={live && i < MAX_LIVE} />
+      ))}
+    </View>
+  );
+}
+
+export default function SearchRoute() {
+  return (
+    <LiveScreen>
+      <Search />
+    </LiveScreen>
+  );
+}
+
 /** Titles come from the server as you type; actors are few enough to match here. */
-export default function Search() {
+function Search() {
   const gutter = useGutter();
   const tabInset = useTabInset();
+  const lists = useLive();
+  const { clips } = useActorClips();
   const grid = useGrid(250);
   const [text, setText] = useState('');
   const q = useDebounced(text.trim(), 250);
@@ -118,7 +150,7 @@ export default function Search() {
   else
     body = (
       <>
-        {people.length > 0 && <ActorCarousel title="Actors" actors={people} />}
+        {people.length > 0 && <ActorCarousel title="Actors" actors={people} clips={clips} />}
         <Results title="Videos" items={found.filter((m) => m.kind === 'video')} minCard={250} />
         <Results title="Comics" items={found.filter((m) => m.kind === 'comic')} minCard={150} />
         {!!state.data?.nextCursor && (
@@ -130,24 +162,25 @@ export default function Search() {
     );
 
   return (
-    <PreviewProvider>
-      <Screen title="Search">
-        <View style={{ paddingHorizontal: gutter, paddingBottom: space.md }}>
-          <SearchInput value={text} onChange={setText} placeholder="Titles and actors" />
-        </View>
-        <ScrollView
-          contentContainerStyle={[styles.content, { paddingBottom: tabInset + space.xxl }]}
-          keyboardDismissMode="on-drag"
-          keyboardShouldPersistTaps="handled">
-          {body}
-        </ScrollView>
-      </Screen>
-    </PreviewProvider>
+    <Screen title="Search">
+      <View style={{ paddingHorizontal: gutter, paddingBottom: space.md }}>
+        <SearchInput value={text} onChange={setText} placeholder="Titles and actors" />
+      </View>
+      <ScrollView
+        contentContainerStyle={[styles.content, { paddingBottom: tabInset + space.xxl }]}
+        onScroll={lists?.pageMoved}
+        scrollEventThrottle={64}
+        keyboardDismissMode="on-drag"
+        keyboardShouldPersistTaps="handled">
+        {body}
+      </ScrollView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   content: { gap: space.xl, flexGrow: 1 },
-  wrap: { flexDirection: 'row', flexWrap: 'wrap', rowGap: space.xl },
+  lines: { rowGap: space.xl },
+  line: { flexDirection: 'row' },
   more: { textAlign: 'center' },
 });

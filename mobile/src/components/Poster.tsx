@@ -9,6 +9,7 @@ import { PreviewOverlay } from '@/preview/PreviewProvider';
 import { motion, palette, radius, scrim, space, useColors, useReduceMotion } from '@/theme/theme';
 
 import { Icon } from './Icon';
+import { MediaLoop } from './MediaLoop';
 import { ProgressBar } from './ProgressBar';
 import { Text } from './Text';
 
@@ -19,6 +20,7 @@ export function Poster({
   large,
   previewKey = media.id,
   resume,
+  live,
 }: {
   media: Media;
   style?: ViewStyle;
@@ -26,6 +28,8 @@ export function Poster({
   previewKey?: string;
   /** Pressing it plays: say so. */
   resume?: boolean;
+  /** Play its clips over the picture. */
+  live?: boolean;
 }) {
   const c = useColors();
   const reduce = useReduceMotion();
@@ -61,6 +65,11 @@ export function Poster({
           )}
         </View>
       )}
+      {live && (
+        <View style={styles.loop} pointerEvents="none">
+          <MediaLoop media={media} />
+        </View>
+      )}
       <PreviewOverlay previewKey={previewKey} />
       {resume && media.kind === 'video' && (
         // In the corner: the middle of the picture is what the film is recognised by.
@@ -87,6 +96,8 @@ export function Poster({
 
 const styles = StyleSheet.create({
   frame: { width: '100%', borderRadius: radius.sm, overflow: 'hidden' },
+  // A pixel over every edge: a height that isn't whole leaves a line of the picture showing.
+  loop: { position: 'absolute', top: -1, left: -1, right: -1, bottom: -1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.xs },
   middle: { textAlign: 'center' },
   seen: { opacity: 0.45 },

@@ -5,7 +5,7 @@ import { font, RAIL_WIDTH, space, useColors, useWide } from '@/theme/theme';
 
 const TABS: { name: string; title: string; icon: IconName }[] = [
   { name: 'index', title: 'Home', icon: 'home' },
-  { name: 'videos', title: 'Videos', icon: 'video' },
+  { name: 'actors', title: 'Actors', icon: 'actors' },
   { name: 'comics', title: 'Comics', icon: 'comic' },
   { name: 'shorts', title: 'Shorts', icon: 'shorts' },
   { name: 'search', title: 'Search', icon: 'search' },

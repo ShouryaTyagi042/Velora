@@ -14,8 +14,10 @@ Where it disagrees with the sections below, this one is current.
 | Velora bar appears once you have scrolled; over the film there are only the buttons | Room for the picture |
 | Home order: film, actors, Continue watching, new videos, Continue reading, new comics | Follows from the film moving up |
 | Actor cards on Home play the middle clip of a film and fade to another every 6 to 10 seconds | Asked for. Only the three front cards play, and nothing plays on another tab or with Reduce Motion |
-| Everyone ("See all"): one actor to a row, playing the same way, or a list. No grid | Asked for |
-| "Go to actor" there: a wheel of names; the page behind follows as it comes to rest | Asked for. The button floats, so it is there however far down you are |
+| Every other row and list plays the same way once scrolled, one list at a time; comics turn their pages. The film at the top pauses meanwhile | Asked for. One list at a time keeps it calm, and keeps the number of videos a phone decodes low |
+| Shuffle button on Shorts | Asked for |
+| Actors tab in place of Videos: one actor to a row, playing the same way. All videos are a page, linked from Actors and Home | Asked for. The list of videos is still one press away |
+| Wheel of letters at its right edge: held, the cards become a list of names; let go, they come back at that letter | Asked for. Only letters somebody has; hidden when sorted by most videos, where letters lead nowhere |
 | Explore actors shows ten at random, with a shuffle button; pulling to refresh shuffles too | Asked for |
 | Layout button beside sorting: Grid, Large, List | Asked for: two to a row, one to a row, titles with small pictures |
 

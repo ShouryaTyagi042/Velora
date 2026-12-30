@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
-import { useRef, useState } from 'react';
-import { RefreshControl, ScrollView, StatusBar, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useState } from 'react';
+import { RefreshControl, ScrollView, StatusBar, StyleSheet, View } from 'react-native';
 
 import { getContinue, listActors, listMedia } from '@/api/media';
 import { useMediaFolder } from '@/auth/useMediaFolder';
@@ -18,16 +18,17 @@ import { useActive } from '@/hooks/useActive';
 import { useActorClips } from '@/hooks/useActorClips';
 import { useAsync } from '@/hooks/useAsync';
 import { useRefetchOnReturn } from '@/hooks/useRefetchOnReturn';
-import { PreviewProvider, usePreview } from '@/preview/PreviewProvider';
-import { space, useColors, useGutter, useReduceMotion, useTabInset } from '@/theme/theme';
+import { LiveScreen, useLive } from '@/live/Live';
+import { usePreview } from '@/preview/PreviewProvider';
+import { space, useColors, useGutter, useTabInset } from '@/theme/theme';
 
 const RECENT = 12;
 
 export default function Home() {
   return (
-    <PreviewProvider>
+    <LiveScreen>
       <HomeScreen />
-    </PreviewProvider>
+    </LiveScreen>
   );
 }
 
@@ -38,9 +39,8 @@ function HomeScreen() {
   const tabInset = useTabInset();
   const barHeight = useHomeBarHeight();
   const heroHeight = useHeroHeight();
-  const window = useWindowDimensions().height;
   const active = useActive();
-  const reduce = useReduceMotion();
+  const lists = useLive();
   const preview = usePreview();
   const { featured, pending, shuffle } = useFeatured();
   const { clips, refetch: refetchClips } = useActorClips();
@@ -68,18 +68,15 @@ function HomeScreen() {
     home.refresh();
   };
 
-  // What the page is scrolled to. Kept as the three answers that matter, so scrolling renders
+  // What the page is scrolled to. Kept as the two answers that matter, so scrolling renders
   // nothing until one of them changes.
-  const [at, setAt] = useState({ bar: false, hero: true, actors: true });
-  const actorsBox = useRef({ y: 0, height: 0 });
+  const [at, setAt] = useState({ bar: false, hero: true });
   const look = (y: number) => {
-    const { y: top, height } = actorsBox.current;
     const next = {
       bar: y > heroHeight * 0.45,
       hero: y < heroHeight - barHeight,
-      actors: height === 0 || (top < y + window - tabInset && top + height > y + barHeight),
     };
-    if (next.bar !== at.bar || next.hero !== at.hero || next.actors !== at.actors) setAt(next);
+    if (next.bar !== at.bar || next.hero !== at.hero) setAt(next);
   };
 
   const data = state.data;
@@ -112,46 +109,46 @@ function HomeScreen() {
           styles.content,
           { paddingTop: film ? 0 : barHeight, paddingBottom: tabInset + space.xxl },
         ]}
-        onScroll={(e) => look(e.nativeEvent.contentOffset.y)}
+        onScroll={(e) => {
+          look(e.nativeEvent.contentOffset.y);
+          lists?.pageMoved();
+        }}
         scrollEventThrottle={32}
         refreshControl={
           <RefreshControl refreshing={home.refreshing} onRefresh={refresh} progressViewOffset={barHeight} />
         }>
         {featured ? (
-          <Hero key={featured.clipUrl} item={featured} active={active && at.hero} onShuffle={shuffle} />
+          <Hero
+            key={featured.clipUrl}
+            item={featured}
+            active={active && at.hero && !lists?.byHand}
+            onShuffle={shuffle}
+          />
         ) : (
           pending && <HeroSkeleton />
         )}
         {data ? (
           <>
             {data.people.length > 0 && (
-              <View onLayout={(e) => (actorsBox.current = e.nativeEvent.layout)}>
-                <ActorCarousel
-                  key={actors.pick} // from the start of the row again
-                  title="Explore actors"
-                  actors={actors.some}
-                  trailing={
-                    data.people.length > 1 && (
-                      <IconButton
-                        icon="shuffle"
-                        label="Show other actors"
-                        onPress={actors.shuffle}
-                        color={c.textMuted}
-                      />
-                    )
-                  }
-                  action={{ title: 'See all', onPress: () => router.push('/actors') }}
-                  clips={clips}
-                  live={active && at.actors && !reduce}
-                />
-              </View>
+              <ActorCarousel
+                key={actors.pick} // from the start of the row again
+                title="Explore actors"
+                actors={actors.some}
+                trailing={
+                  data.people.length > 1 && (
+                    <IconButton icon="shuffle" label="Show other actors" onPress={actors.shuffle} color={c.textMuted} />
+                  )
+                }
+                action={{ title: 'See all', onPress: () => router.navigate('/actors') }}
+                clips={clips}
+              />
             )}
             {data.watching.length > 0 && <MediaCarousel title="Continue watching" items={data.watching} resume />}
             {data.videos.length > 0 && (
               <MediaCarousel
                 title="Recently added"
                 items={data.videos}
-                action={{ title: 'All videos', onPress: () => router.navigate('/videos') }}
+                action={{ title: 'All videos', onPress: () => router.push('/videos') }}
               />
             )}
             {data.reading.length > 0 && <MediaCarousel title="Continue reading" items={data.reading} resume />}

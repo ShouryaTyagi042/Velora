@@ -24,9 +24,9 @@ export default function TabsLayout() {
         <NativeTabs.Trigger.Label>Home</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf={{ default: 'house', selected: 'house.fill' }} md="home" />
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="videos" disableAutomaticContentInsets={own}>
-        <NativeTabs.Trigger.Label>Videos</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf={{ default: 'film', selected: 'film.fill' }} md="movie" />
+      <NativeTabs.Trigger name="actors" disableAutomaticContentInsets={own}>
+        <NativeTabs.Trigger.Label>Actors</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf={{ default: 'person.2', selected: 'person.2.fill' }} md="group" />
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="comics" disableAutomaticContentInsets={own}>
         <NativeTabs.Trigger.Label>Comics</NativeTabs.Trigger.Label>

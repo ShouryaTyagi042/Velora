@@ -10,6 +10,7 @@ import { EmptyView } from '@/components/EmptyView';
 import { ErrorView } from '@/components/ErrorView';
 import { IconButton } from '@/components/IconButton';
 import { Loading } from '@/components/Loading';
+import { haptic } from '@/haptics';
 import { useActive } from '@/hooks/useActive';
 import { useAsync } from '@/hooks/useAsync';
 import { useKeys } from '@/hooks/useKeys';
@@ -23,20 +24,20 @@ type Viewable = { index?: number | null; isViewable: boolean };
 
 /**
  * Shorts: a vertical swipe feed mixing film clips and comic page runs, shuffled by a session seed.
- * Pull down for a new shuffle. Nothing here writes progress: browsing isn't watching.
+ * The button, or pulling down at the top, shuffles again. Nothing here writes progress: browsing isn't watching.
  */
 export default function Shorts() {
   const insets = useSafeAreaInsets();
   const tabInset = useTabInset();
   const [height, setHeight] = useState(0);
-  const [index, setIndex] = useState(0);
+  // Kept with the shuffle it is a place in: a new shuffle starts at its top.
+  const [at, setAt] = useState({ seed: '', index: 0 });
   const active = useActive(); // tabs can mount before they are ever shown
   const [muted, setMuted] = useState(true); // sound is the user's choice, not a surprise
 
-  // First page through useAsync (a refresh bumps the nonce: no seed = the server picks a new
-  // shuffle); later pages of the same seed append.
-  const [nonce, setNonce] = useState(0);
-  const first = useAsync((signal) => getShorts({ limit: 10 }, { signal }), [nonce]);
+  // First page through useAsync (no seed: the server shuffles anew each time); later pages of the
+  // same seed append.
+  const first = useAsync((signal) => getShorts({ limit: 10 }, { signal }), []);
   const [more, setMore] = useState<Feed | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const base = first.state.data;
@@ -62,11 +63,9 @@ export default function Shorts() {
       setLoadingMore(false);
     }
   };
-  const refresh = () => {
-    setMore(null);
-    setIndex(0);
-    setNonce((n) => n + 1);
-  };
+  const seed = feed?.seed ?? '';
+  const index = at.seed === seed ? at.index : 0;
+  const shuffling = first.state.status === 'loading';
 
   const { ids: binned } = useBinned();
   const items = useMemo(() => (feed?.items ?? []).filter((i) => !binned.has(i.mediaId)), [feed, binned]);
@@ -96,10 +95,15 @@ export default function Shorts() {
     return true;
   });
 
-  const [onViewable] = useState(() => ({ viewableItems }: { viewableItems: Viewable[] }) => {
-    const v = viewableItems.find((x) => x.isViewable && x.index != null);
-    if (v?.index != null) setIndex(v.index);
-  });
+  // A FlatList can't be given another one later; each shuffle has a list of its own.
+  const onViewable = useMemo(
+    () =>
+      ({ viewableItems }: { viewableItems: Viewable[] }) => {
+        const v = viewableItems.find((x) => x.isViewable && x.index != null);
+        if (v?.index != null) setAt({ seed, index: v.index });
+      },
+    [seed],
+  );
 
   const renderItem = ({ item, index: i }: { item: ShortItem; index: number }) =>
     item.kind === 'video' ? (
@@ -136,6 +140,7 @@ export default function Shorts() {
     body = (
       <FlatList
         ref={list}
+        key={seed}
         data={items}
         keyExtractor={(it) => `${it.kind}-${it.mediaId}`}
         renderItem={renderItem}
@@ -150,11 +155,7 @@ export default function Shorts() {
         initialNumToRender={2}
         maxToRenderPerBatch={2}
         refreshControl={
-          <RefreshControl
-            refreshing={first.state.status === 'loading'}
-            onRefresh={refresh}
-            tintColor={palette.dark.text}
-          />
+          <RefreshControl refreshing={first.refreshing} onRefresh={first.refresh} tintColor={palette.dark.text} />
         }
         contentInsetAdjustmentBehavior="never"
       />
@@ -168,6 +169,20 @@ export default function Shorts() {
   return (
     <View style={styles.root} onLayout={measure}>
       {body}
+      {items.length > 1 && (
+        <View style={[styles.shuffle, { top: insets.top + space.xl }]}>
+          <IconButton
+            icon="shuffle"
+            label="Shuffle shorts"
+            onPress={() => {
+              haptic.tap();
+              first.refetch();
+            }}
+            disabled={shuffling}
+            color={palette.dark.text}
+          />
+        </View>
+      )}
       {Platform.OS === 'web' && wide && items.length > 1 && (
         <View style={styles.steps}>
           <IconButton
@@ -192,6 +207,7 @@ export default function Shorts() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: palette.dark.bg },
+  shuffle: { position: 'absolute', right: space.lg, borderRadius: radius.pill, backgroundColor: scrim.badge },
   steps: {
     position: 'absolute',
     right: space.lg,

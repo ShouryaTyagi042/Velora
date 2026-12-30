@@ -34,6 +34,8 @@ export type VideoMeta = {
   fps: number;
   hasThumbnail: boolean;
   hasPreview: boolean;
+  /** Shorts cut from it, numbered from 0; missing from an older server. */
+  clipCount?: number;
   /** Seek-bar thumbnails; missing until generated. */
   storyboard?: Storyboard;
 };

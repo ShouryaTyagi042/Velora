@@ -7,18 +7,7 @@ import { fill, radius, space, useColors, useReduceMotion, useWide } from '@/them
 import { Text } from './Text';
 
 /** A short question or list over the page: from the bottom edge on a phone, centred on a desktop. */
-export function Sheet({
-  title,
-  onClose,
-  children,
-  clear,
-}: {
-  title: string;
-  onClose: () => void;
-  children: ReactNode;
-  /** The page behind isn't dimmed: what is done here shows there. */
-  clear?: boolean;
-}) {
+export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const wide = useWide();
@@ -33,7 +22,7 @@ export function Sheet({
       navigationBarTranslucent>
       <View style={[styles.root, wide && styles.centred]}>
         <Pressable
-          style={[fill, !clear && { backgroundColor: c.overlay }]}
+          style={[fill, { backgroundColor: c.overlay }]}
           onPress={onClose}
           focusable={false}
           accessibilityRole="button"

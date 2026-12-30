@@ -17,7 +17,7 @@ import { usePagedList } from '@/hooks/usePagedList';
 import { useRefetchOnReturn } from '@/hooks/useRefetchOnReturn';
 import { VIDEO_SORTS } from '@/library/sorts';
 import { close } from '@/nav';
-import { PreviewProvider } from '@/preview/PreviewProvider';
+import { LiveScreen } from '@/live/Live';
 import { useSettings } from '@/settings/settings';
 import { fadeInto, hitTarget, space, useColors, useGutter, useWide } from '@/theme/theme';
 
@@ -101,9 +101,9 @@ function ActorPage({ name }: { name: string }) {
 export default function ActorRoute() {
   const { name } = useLocalSearchParams<{ name: string }>();
   return (
-    <PreviewProvider>
+    <LiveScreen>
       <ActorPage key={name} name={name} />
-    </PreviewProvider>
+    </LiveScreen>
   );
 }
 

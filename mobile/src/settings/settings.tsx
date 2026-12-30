@@ -6,7 +6,6 @@ import { readJSON, writeJSON } from '@/storage';
 export type ReadingDirection = 'horizontal' | 'vertical';
 /** grid: two to a row on a phone. large: one. list: titles beside a small picture. */
 export type LibraryLayout = 'grid' | 'large' | 'list';
-export type ActorLayout = Exclude<LibraryLayout, 'grid'>;
 
 type Settings = {
   readingDirection: ReadingDirection;
@@ -23,9 +22,6 @@ type Settings = {
   setVideoLayout: (l: LibraryLayout) => void;
   comicLayout: LibraryLayout;
   setComicLayout: (l: LibraryLayout) => void;
-  /** Everyone in the library. */
-  actorLayout: ActorLayout;
-  setActorLayout: (l: ActorLayout) => void;
 };
 
 const SettingsContext = createContext<Settings | null>(null);
@@ -38,7 +34,6 @@ type Stored = {
   comicSort?: MediaSort;
   videoLayout?: LibraryLayout;
   comicLayout?: LibraryLayout;
-  actorLayout?: LibraryLayout;
 };
 
 /** App-wide preferences, persisted on the device. */
@@ -50,7 +45,6 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     comicSort: 'recent',
     videoLayout: 'grid',
     comicLayout: 'grid',
-    actorLayout: 'large',
   });
 
   useEffect(() => {
@@ -79,8 +73,6 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       setVideoLayout: (l: LibraryLayout) => save({ videoLayout: l }),
       comicLayout: stored.comicLayout,
       setComicLayout: (l: LibraryLayout) => save({ comicLayout: l }),
-      actorLayout: stored.actorLayout === 'list' ? ('list' as const) : ('large' as const), // 'grid' was offered once
-      setActorLayout: (l: ActorLayout) => save({ actorLayout: l }),
     };
   }, [stored]);
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;

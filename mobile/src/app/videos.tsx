@@ -1,46 +1,53 @@
-import { Redirect, router, useLocalSearchParams } from 'expo-router';
+import { Redirect, useLocalSearchParams } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useMediaFolder } from '@/auth/useMediaFolder';
-import { Button } from '@/components/Button';
 import { EmptyView } from '@/components/EmptyView';
 import { LayoutMenu } from '@/components/LayoutMenu';
 import { MediaGrid } from '@/components/MediaGrid';
-import { Screen } from '@/components/Screen';
 import { SortMenu } from '@/components/SortMenu';
+import { Text } from '@/components/Text';
+import { plural } from '@/format';
 import { usePagedList } from '@/hooks/usePagedList';
 import { useRefetchOnReturn } from '@/hooks/useRefetchOnReturn';
 import { VIDEO_SORTS } from '@/library/sorts';
 import { useRescan } from '@/library/useRescan';
-import { PreviewProvider } from '@/preview/PreviewProvider';
+import { LiveScreen } from '@/live/Live';
 import { useSettings } from '@/settings/settings';
-import { space, useGutter, useTabInset } from '@/theme/theme';
+import { space, useColors, useGutter } from '@/theme/theme';
 
 export default function VideosRoute() {
   // Before actors had pages, this list filtered by one: old links still lead to the right place.
   const { actor } = useLocalSearchParams<{ actor?: string }>();
   if (actor) return <Redirect href={{ pathname: '/actor/[name]', params: { name: actor } }} />;
   return (
-    <PreviewProvider>
+    <LiveScreen>
       <Videos />
-    </PreviewProvider>
+    </LiveScreen>
   );
 }
 
 function Videos() {
   const folder = useMediaFolder();
   const gutter = useGutter();
-  const tabInset = useTabInset();
+  const c = useColors();
+  const insets = useSafeAreaInsets();
   const { librarySort, setLibrarySort, videoLayout, setVideoLayout } = useSettings();
   const list = usePagedList({ kind: 'video', sort: librarySort });
   useRefetchOnReturn(list.refetch);
   const rescan = useRescan(list.refetch);
   return (
-    <Screen title="Videos" detail={list.total ? list.total.toLocaleString() : undefined} trailing={rescan.button}>
+    <View style={[styles.page, { backgroundColor: c.bg }]}>
       <View style={[styles.bar, { paddingLeft: gutter, paddingRight: gutter - space.md }]}>
         <SortMenu value={librarySort} options={VIDEO_SORTS} onChange={setLibrarySort} />
         <View style={styles.end}>
-          <Button title="By actor" variant="quiet" onPress={() => router.push('/actors')} />
+          {!!list.total && (
+            <Text variant="meta" muted>
+              {plural(list.total, 'video')}
+            </Text>
+          )}
+          {rescan.button}
           <LayoutMenu value={videoLayout} onChange={setVideoLayout} />
         </View>
       </View>
@@ -48,7 +55,8 @@ function Videos() {
         kind="video"
         layout={videoLayout}
         list={list}
-        bottomInset={tabInset}
+        rail={false}
+        bottomInset={insets.bottom}
         header={rescan.status}
         refreshControl={rescan.control}
         empty={
@@ -60,11 +68,12 @@ function Videos() {
           />
         }
       />
-    </Screen>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  page: { flex: 1 },
   bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  end: { flexDirection: 'row', alignItems: 'center' },
+  end: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
 });

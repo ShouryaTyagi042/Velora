@@ -38,7 +38,7 @@ function Navigator() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Velora' }} />
         <Stack.Screen name="settings" options={{ title: 'Settings' }} />
         <Stack.Screen name="bin" options={{ title: 'Bin' }} />
-        <Stack.Screen name="actors" options={{ title: 'Actors' }} />
+        <Stack.Screen name="videos" options={{ title: 'Videos' }} />
         <Stack.Screen name="actor/[name]" options={{ title: 'Actor', headerShown: false }} />
         <Stack.Screen name="media/[id]" options={{ title: 'Details', headerShown: false }} />
         <Stack.Screen

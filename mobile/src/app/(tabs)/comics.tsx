@@ -14,11 +14,20 @@ import { usePagedList } from '@/hooks/usePagedList';
 import { useRefetchOnReturn } from '@/hooks/useRefetchOnReturn';
 import { COMIC_SORTS } from '@/library/sorts';
 import { useRescan } from '@/library/useRescan';
+import { LiveScreen } from '@/live/Live';
 import { useSettings } from '@/settings/settings';
 import { space, useTabInset } from '@/theme/theme';
 
+export default function ComicsRoute() {
+  return (
+    <LiveScreen>
+      <Comics />
+    </LiveScreen>
+  );
+}
+
 /** The bookshelf: what is open on top, then everything. */
-export default function Comics() {
+function Comics() {
   const folder = useMediaFolder();
   const tabInset = useTabInset();
   const { comicSort, setComicSort, comicLayout, setComicLayout } = useSettings();

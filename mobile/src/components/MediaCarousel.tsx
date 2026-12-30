@@ -28,7 +28,9 @@ export function MediaCarousel({ title, items, resume, action, trailing, on }: Pr
       items={items}
       keyOf={(m) => m.id}
       itemWidth={width}
-      render={(m) => <MediaCard media={m} width={width} previewKey={`${title}:${m.id}`} resume={resume} on={on} />}
+      render={(m, live) => (
+        <MediaCard media={m} live={live} width={width} previewKey={`${title}:${m.id}`} resume={resume} on={on} />
+      )}
       action={action}
       trailing={trailing}
     />

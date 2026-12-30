@@ -3,7 +3,6 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import type { Actor } from '@/api/media';
 import { plural } from '@/format';
-import { MAX_LIVE } from '@/hooks/useActorClips';
 import { openActor } from '@/nav';
 import { radius, space, useWide } from '@/theme/theme';
 
@@ -19,7 +18,7 @@ const ASPECT = 3 / 4;
 const LARGE_ASPECT = 1.1;
 
 /** Width of the picture in a list. */
-export const ROW_PORTRAIT = 54;
+const ROW_PORTRAIT = 54;
 
 type CardProps = {
   actor: Actor;
@@ -87,15 +86,13 @@ export function ActorCarousel({
   actors,
   action,
   clips,
-  live,
   trailing,
 }: {
   title: string;
   actors: Actor[];
   action?: { title: string; onPress: () => void };
-  /** Their clips by name; the front cards play them while `live`. */
+  /** Their clips by name, for when the row is live. */
   clips?: Map<string, string[]>;
-  live?: boolean;
   trailing?: ReactNode;
 }) {
   const width = useCardWidth();
@@ -105,13 +102,7 @@ export function ActorCarousel({
       items={actors}
       keyOf={(a) => a.name}
       itemWidth={width}
-      render={(a, place) => (
-        <ActorCard
-          actor={a}
-          width={width}
-          clips={live && place >= 0 && place < MAX_LIVE ? clips?.get(a.name) : undefined}
-        />
-      )}
+      render={(a, live) => <ActorCard actor={a} width={width} clips={live ? clips?.get(a.name) : undefined} />}
       action={action}
       trailing={trailing}
     />

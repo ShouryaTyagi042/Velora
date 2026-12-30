@@ -34,5 +34,17 @@ export type ActorClips = { name: string; clipUrls: string[] };
 
 export const getActorClips = (r?: RequestOptions) => getJSON<{ items: ActorClips[] }>('/api/shorts/actors', r);
 
+/**
+ * A film's own clips, server-relative, the middle one first: it is the least like an opening. The
+ * long-press montage stands in until they are cut.
+ */
+export function clipPaths(m: { id: string; version: string; count: number; montage: boolean }): string[] {
+  const id = encodeURIComponent(m.id);
+  const v = encodeURIComponent(m.version);
+  if (m.count === 0) return m.montage ? [`/api/media/${id}/preview?v=${v}`] : [];
+  const middle = Math.floor(m.count / 2);
+  return Array.from({ length: m.count }, (_, i) => `/api/shorts/${id}/${(middle + i) % m.count}.mp4?v=${v}`);
+}
+
 /** The feed returns server-relative URLs. */
 export const absolute = (path: string) => `${baseUrl}${path}`;

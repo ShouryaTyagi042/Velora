@@ -20,6 +20,8 @@ type Props = {
   resume?: boolean;
   /** Whose page this is on: only the others are named. */
   on?: string;
+  /** It plays, being at the front of the list that is live. */
+  live?: boolean;
 };
 
 /** Where the user is in it when they've started, else who is in it or how long it is. */
@@ -34,7 +36,7 @@ function subtitleFor(m: Media, resume?: boolean, on?: string): string {
 }
 
 /** What a card or a row does and says, whatever it looks like. */
-function useItem({ media, previewKey = media.id, resume, on }: Omit<Props, 'width'>) {
+function useItem({ media, previewKey = media.id, resume, on }: Omit<Props, 'width' | 'live'>) {
   const preview = usePreview();
   const video = media.kind === 'video';
   const subtitle = subtitleFor(media, resume, on);
@@ -65,14 +67,14 @@ function useItem({ media, previewKey = media.id, resume, on }: Omit<Props, 'widt
   };
 }
 
-function MediaCardImpl({ media, width, previewKey = media.id, resume, on }: Props) {
+function MediaCardImpl({ media, width, previewKey = media.id, resume, on, live }: Props) {
   const c = useColors();
   const video = media.kind === 'video';
   const { subtitle, press } = useItem({ media, previewKey, resume, on });
   return (
     <View style={{ width }}>
       <Pressable {...press} style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}>
-        <Poster media={media} previewKey={previewKey} resume={resume} />
+        <Poster media={media} previewKey={previewKey} resume={resume} live={live} />
         <Text variant="label" numberOfLines={2} style={[styles.title, resume && styles.beside]}>
           {media.title}
         </Text>
@@ -102,12 +104,17 @@ export const MediaCard = memo(MediaCardImpl);
 export const ROW_THUMB = { video: 128, comic: 52 } as const;
 
 /** The same as a line of a list: a small picture, the title beside it. */
-export const MediaRow = memo(function MediaRow({ media, width, on }: Pick<Props, 'media' | 'width' | 'on'>) {
+export const MediaRow = memo(function MediaRow({
+  media,
+  width,
+  on,
+  live,
+}: Pick<Props, 'media' | 'width' | 'on' | 'live'>) {
   const { subtitle, press } = useItem({ media, on });
   return (
     <Pressable {...press} style={({ pressed }) => [styles.row, { width, opacity: pressed ? 0.75 : 1 }]}>
       <View style={{ width: ROW_THUMB[media.kind] }}>
-        <Poster media={media} />
+        <Poster media={media} live={live} />
       </View>
       <View style={styles.words}>
         <Text variant="label" numberOfLines={2}>

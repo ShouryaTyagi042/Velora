@@ -12,15 +12,10 @@ const LAYOUTS: (Option<LibraryLayout> & { icon: LibraryLayout })[] = [
   { value: 'list', label: 'List', icon: 'list' },
 ];
 
-type Props<T extends LibraryLayout> = {
-  value: T;
-  onChange: (v: T) => void;
-  /** Leave this one out. */
-  without?: Exclude<LibraryLayout, T>;
-};
+type Props = { value: LibraryLayout; onChange: (v: LibraryLayout) => void };
 
 /** Shows how the library is laid out; pressing it offers the others. */
-export function LayoutMenu<T extends LibraryLayout>({ value, onChange, without }: Props<T>) {
+export function LayoutMenu({ value, onChange }: Props) {
   const c = useColors();
   const [open, setOpen] = useState(false);
   const { icon, label } = LAYOUTS.find((o) => o.value === value) ?? LAYOUTS[0];
@@ -36,7 +31,7 @@ export function LayoutMenu<T extends LibraryLayout>({ value, onChange, without }
         <OptionSheet
           title="Layout"
           value={value}
-          options={LAYOUTS.filter((o) => o.value !== without) as Option<T>[]}
+          options={LAYOUTS}
           onChange={onChange}
           onClose={() => setOpen(false)}
         />
