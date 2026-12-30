@@ -7,9 +7,11 @@ import (
 
 // ListFilter narrows List. The zero value means "everything".
 type ListFilter struct {
-	Kind  Kind   // "" = any kind
-	Actor string // "" = any actor; matches an actor name exactly, folder or manual
-	Query string // "" = no search; otherwise a case-insensitive substring of the title or an actor's name
+	Kind  Kind      // "" = any kind
+	Actor string    // "" = any actor; matches an actor name exactly, folder or manual
+	Query string    // "" = no search; otherwise a case-insensitive substring of the title, an actor's name or a tag
+	Tag   string    // "" = any; matches a tag's name, whatever its case
+	List  SavedList // "" = everything, not only what is on one of the owner's lists
 
 	Sort  Sort    // SortTitle (default) or one of the others
 	Limit int     // 0 = no limit
@@ -24,6 +26,8 @@ const (
 	SortRecent   Sort = "recent"   // added_at, id descending
 	SortDuration Sort = "duration" // longest first, then id descending; unknown lengths last
 	SortPlayed   Sort = "played"   // last watched or read first, then id descending; never played last
+	SortRandom   Sort = "random"   // shuffled anew by every call, so it can't be paged: no After
+	SortSaved    Sort = "saved"    // last put on f.List first, then id descending; needs f.List
 )
 
 // Cursor is the position of the last item of a page. Keyset pagination: "after (title, id)"
@@ -33,12 +37,13 @@ type Cursor struct {
 	AddedAt    time.Time `json:"a,omitzero"`
 	DurationMs int64     `json:"d,omitempty"`
 	PlayedAt   time.Time `json:"p,omitzero"`
+	SavedAt    time.Time `json:"s,omitzero"`
 	ID         string    `json:"i"`
 }
 
 // CursorAfter is the cursor that continues a list after m.
 func CursorAfter(m Media) Cursor {
-	c := Cursor{Title: m.Title, AddedAt: m.AddedAt, PlayedAt: m.PlayedAt, ID: m.ID}
+	c := Cursor{Title: m.Title, AddedAt: m.AddedAt, PlayedAt: m.PlayedAt, SavedAt: m.SavedAt, ID: m.ID}
 	if m.Video != nil {
 		c.DurationMs = m.Video.DurationMs
 	}
@@ -66,6 +71,22 @@ type Repository interface {
 	AddActor(ctx context.Context, owner int64, mediaID, name string) (Media, error)
 	// RemoveActor unlinks a manual actor. ErrNotFound (no item or no link), ErrFolderActor.
 	RemoveActor(ctx context.Context, owner int64, mediaID, name string) error
+
+	// SetPortrait makes a video's thumbnail stand for an actor in it; "" goes back to the automatic
+	// choice. ErrNotFound (no such actor, or not in that video), ErrNotVideo, ErrNoPicture.
+	SetPortrait(ctx context.Context, owner int64, actor, mediaID string) error
+
+	// SetSaved puts an item on one of the owner's lists or takes it off. Idempotent: what is on it
+	// already keeps its place. ErrNotFound.
+	SetSaved(ctx context.Context, owner int64, mediaID string, list SavedList, on bool) error
+
+	// ListTags returns every tag with at least one of the owner's visible items, by name.
+	ListTags(ctx context.Context, owner int64) ([]TagCount, error)
+	// AddTag tags an item, with the owner's existing tag if there is one of that name in any case.
+	// Idempotent. ErrNotFound.
+	AddTag(ctx context.Context, owner int64, mediaID, name string) (Media, error)
+	// RemoveTag takes a tag off an item; a tag on nothing is gone. ErrNotFound (no item or not on it).
+	RemoveTag(ctx context.Context, owner int64, mediaID, name string) error
 
 	// MoveToBin hides a video until it is restored or purged. Idempotent. ErrNotFound, ErrNotVideo.
 	MoveToBin(ctx context.Context, owner int64, mediaID string) error

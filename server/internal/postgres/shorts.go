@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"time"
@@ -87,7 +88,8 @@ func (r *MediaRepo) ShortsFeed(ctx context.Context, owner int64, seed string, af
 		cond = ` and (md5($1 || m.id::text), m.id) > ($4, $5)`
 	}
 	rows, err := r.db.QueryContext(ctx, `
-		select m.id, m.kind, m.title, m.mod_time, coalesce(cm.page_count, 0), md5($1 || m.id::text) as k
+		select m.id, m.kind, m.title, m.mod_time, coalesce(cm.page_count, 0), md5($1 || m.id::text) as k,
+			`+actorsJSON+`, m.favorited_at is not null, m.watch_later_at is not null
 		from media m
 		left join comic_metadata cm on cm.media_id = m.id
 		left join video_metadata vm on vm.media_id = m.id
@@ -110,9 +112,17 @@ func (r *MediaRepo) ShortsFeed(ctx context.Context, owner int64, seed string, af
 			it  shorts.FeedItem
 			id  int64
 			mod time.Time
+			who []byte
 		)
-		if err := rows.Scan(&id, &it.Kind, &it.Title, &mod, &it.PageCount, &it.Key); err != nil {
+		if err := rows.Scan(&id, &it.Kind, &it.Title, &mod, &it.PageCount, &it.Key, &who, &it.Favorite, &it.WatchLater); err != nil {
 			return nil, err
+		}
+		var tags []media.ActorTag
+		if err := json.Unmarshal(who, &tags); err != nil {
+			return nil, fmt.Errorf("decode actors: %w", err)
+		}
+		for _, t := range tags {
+			it.Actors = append(it.Actors, t.Name)
 		}
 		it.MediaID = strconv.FormatInt(id, 10)
 		it.Version = strconv.FormatInt(mod.UnixMilli(), 10)

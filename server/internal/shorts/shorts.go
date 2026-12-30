@@ -86,13 +86,15 @@ func ComicRun(seed, mediaID string, pageCount, run int) (start, length int) {
 
 // FeedItem is one candidate for the feed: a video with its generated clips, or a comic.
 type FeedItem struct {
-	MediaID   string
-	Kind      string // "video" | "comic"
-	Title     string
-	Version   string
-	PageCount int    // comics
-	Clips     []Clip // videos
-	Key       string // the seeded sort key (for the cursor)
+	MediaID              string
+	Kind                 string // "video" | "comic"
+	Title                string
+	Version              string
+	PageCount            int    // comics
+	Clips                []Clip // videos
+	Actors               []string
+	Favorite, WatchLater bool
+	Key                  string // the seeded sort key (for the cursor)
 }
 
 // FeedCursor continues a feed after the item with this key and id.

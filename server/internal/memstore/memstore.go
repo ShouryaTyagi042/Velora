@@ -5,7 +5,9 @@ package memstore
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
+	"math/rand/v2"
 	"slices"
 	"strings"
 	"sync"
@@ -18,6 +20,8 @@ type entry struct {
 	m        media.Media
 	lastSeen time.Time
 	missing  bool
+	// saved is when it was put on each list it is on.
+	saved map[media.SavedList]time.Time
 }
 
 func (e *entry) binned() bool { return e.m.BinnedAt != nil }
@@ -28,6 +32,13 @@ type Store struct {
 	items map[string]*entry // by ID (= Fingerprint here)
 	// played is the progress store to ask for SortPlayed; set by NewProgress.
 	played *Progress
+	// portraits is the chosen video per owner and actor.
+	portraits map[portraitKey]string
+}
+
+type portraitKey struct {
+	owner int64
+	actor string
 }
 
 // DefaultOwner owns seeded items that name no owner: the user the API assumes when auth is off.
@@ -36,7 +47,7 @@ const DefaultOwner = 1
 // New returns a Store holding a copy of items, all visible. Items without an OwnerID belong
 // to DefaultOwner.
 func New(items ...media.Media) *Store {
-	s := &Store{items: make(map[string]*entry, len(items))}
+	s := &Store{items: make(map[string]*entry, len(items)), portraits: map[portraitKey]string{}}
 	for _, m := range items {
 		if m.ID == "" {
 			m.ID = m.Fingerprint
@@ -51,6 +62,7 @@ func New(items ...media.Media) *Store {
 
 func clone(m media.Media) media.Media {
 	m.Actors = slices.Clone(m.Actors)
+	m.Tags = slices.Clone(m.Tags)
 	if m.Comic != nil {
 		c := *m.Comic
 		c.Pages = slices.Clone(c.Pages)
@@ -60,13 +72,13 @@ func clone(m media.Media) media.Media {
 }
 
 func matches(m media.Media, f media.ListFilter) bool {
-	if (f.Kind != "" && m.Kind != f.Kind) || (f.Actor != "" && !m.HasActor(f.Actor)) {
+	if (f.Kind != "" && m.Kind != f.Kind) || (f.Actor != "" && !m.HasActor(f.Actor)) || (f.Tag != "" && !m.HasTag(f.Tag)) {
 		return false
 	}
 	q := strings.ToLower(f.Query)
 	return strings.Contains(strings.ToLower(m.Title), q) || slices.ContainsFunc(m.Actors, func(a media.ActorTag) bool {
 		return strings.Contains(strings.ToLower(a.Name), q)
-	})
+	}) || slices.ContainsFunc(m.Tags, func(t string) bool { return strings.Contains(strings.ToLower(t), q) })
 }
 
 // Count returns how many items match f.
@@ -91,7 +103,15 @@ func (s *Store) List(ctx context.Context, owner int64, f media.ListFilter) ([]me
 		if e.missing || e.binned() || e.m.OwnerID != owner || !matches(e.m, f) {
 			continue
 		}
-		out = append(out, clone(e.m))
+		at, on := e.saved[f.List]
+		if f.List != "" && !on {
+			continue
+		}
+		m := clone(e.m)
+		if f.Sort == media.SortSaved {
+			m.SavedAt = at
+		}
+		out = append(out, m)
 	}
 	s.mu.RUnlock()
 
@@ -120,9 +140,21 @@ func (s *Store) List(ctx context.Context, owner int64, f media.ListFilter) ([]me
 			return cmp.Or(b.PlayedAt.Compare(a.PlayedAt), cmp.Compare(b.ID, a.ID))
 		}
 	}
+	if f.Sort == media.SortSaved {
+		order = func(a, b media.Media) int {
+			return cmp.Or(b.SavedAt.Compare(a.SavedAt), cmp.Compare(b.ID, a.ID))
+		}
+	}
 	slices.SortFunc(out, order)
+	if f.Sort == media.SortRandom {
+		if f.After != nil {
+			return nil, errors.New("a random list has no next page")
+		}
+		rand.Shuffle(len(out), func(i, j int) { out[i], out[j] = out[j], out[i] })
+	}
 	if f.After != nil {
-		pivot := media.Media{Title: f.After.Title, AddedAt: f.After.AddedAt, PlayedAt: f.After.PlayedAt, ID: f.After.ID,
+		pivot := media.Media{Title: f.After.Title, AddedAt: f.After.AddedAt, PlayedAt: f.After.PlayedAt,
+			SavedAt: f.After.SavedAt, ID: f.After.ID,
 			Video: &media.VideoMeta{DurationMs: f.After.DurationMs}}
 		i := 0
 		for i < len(out) && order(out[i], pivot) <= 0 {
@@ -175,7 +207,9 @@ func (s *Store) Sync(ctx context.Context, owner int64, found []media.Media, seen
 		m = clone(m)
 		m.ID = m.Fingerprint
 		m.OwnerID = owner
+		var saved map[media.SavedList]time.Time
 		if old, ok := s.items[m.ID]; ok {
+			saved, m.Tags, m.Favorite, m.WatchLater = old.saved, old.m.Tags, old.m.Favorite, old.m.WatchLater
 			m.AddedAt, m.BinnedAt = old.m.AddedAt, old.m.BinnedAt
 			for _, a := range old.m.Actors {
 				if a.Source == media.ActorManual && !m.HasActor(a.Name) {
@@ -185,7 +219,7 @@ func (s *Store) Sync(ctx context.Context, owner int64, found []media.Media, seen
 		} else if m.AddedAt.IsZero() {
 			m.AddedAt = seenAt.UTC()
 		}
-		s.items[m.ID] = &entry{m: m, lastSeen: seenAt}
+		s.items[m.ID] = &entry{m: m, lastSeen: seenAt, saved: saved}
 		if m.Kind == media.KindVideo {
 			st.Videos++
 		} else {
@@ -222,6 +256,14 @@ func (s *Store) ListActors(ctx context.Context, owner int64) ([]media.ActorCount
 			}
 			c.DurationMs += lengthOf(e.m)
 			if e.m.Video == nil || !e.m.Video.HasThumbnail {
+				continue
+			}
+			if c.PortraitChosen {
+				continue
+			}
+			if s.portraits[portraitKey{owner, a.Name}] == e.m.ID {
+				c.PortraitChosen = true
+				c.Portrait = &media.Portrait{MediaID: e.m.ID, Version: e.m.Version()}
 				continue
 			}
 			if best, ok := faces[a.Name]; !ok || cmp.Or(cmp.Compare(len(e.m.Actors), len(best.Actors)),

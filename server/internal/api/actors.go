@@ -25,19 +25,50 @@ func (h *actorHandlers) list(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-func actorName(raw string) (string, error) {
+func cleanName(raw string, most int) (string, error) {
 	name := strings.TrimSpace(raw)
 	if name == "" {
 		return "", validation("name must be non-empty")
 	}
-	if n := utf8.RuneCountInString(name); n > media.MaxActorName || !utf8.ValidString(name) {
-		return "", validation("name must be at most %d characters", media.MaxActorName)
+	if n := utf8.RuneCountInString(name); n > most || !utf8.ValidString(name) {
+		return "", validation("name must be at most %d characters", most)
 	}
 	return name, nil
 }
 
+func actorName(raw string) (string, error) { return cleanName(raw, media.MaxActorName) }
+
 type addActorRequest struct {
 	Name string `json:"name"`
+}
+
+type portraitRequest struct {
+	MediaID string `json:"mediaId"`
+}
+
+// setPortrait makes one of an actor's videos their picture.
+func (h *actorHandlers) setPortrait(w http.ResponseWriter, r *http.Request) error {
+	var req portraitRequest
+	if err := decode(w, r, &req); err != nil {
+		return err
+	}
+	if req.MediaID == "" {
+		return validation("mediaId is required")
+	}
+	return h.portrait(w, r, req.MediaID)
+}
+
+// clearPortrait goes back to the automatic choice. Idempotent.
+func (h *actorHandlers) clearPortrait(w http.ResponseWriter, r *http.Request) error {
+	return h.portrait(w, r, "")
+}
+
+func (h *actorHandlers) portrait(w http.ResponseWriter, r *http.Request, mediaID string) error {
+	if err := h.repo.SetPortrait(r.Context(), userID(r), r.PathValue("name"), mediaID); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
 }
 
 // add links a manual actor. Idempotent: adding an actor the video already has returns 200.

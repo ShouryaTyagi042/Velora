@@ -48,6 +48,8 @@ func toAPIError(err error) *Error {
 		return &Error{Status: http.StatusNotFound, Code: "not_found", Message: "not found", Err: err}
 	case errors.Is(err, media.ErrNotVideo):
 		return &Error{Status: http.StatusBadRequest, Code: "validation", Message: "this only works for videos", Err: err}
+	case errors.Is(err, media.ErrNoPicture):
+		return &Error{Status: http.StatusConflict, Code: "conflict", Message: "this video has no picture yet", Err: err}
 	case errors.Is(err, media.ErrFolderActor):
 		return &Error{Status: http.StatusConflict, Code: "conflict",
 			Message: "this actor comes from the folder name; rename or move the folder instead", Err: err}

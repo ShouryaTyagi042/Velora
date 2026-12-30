@@ -13,6 +13,27 @@ say what to do.
 
 ### Added
 
+- Video details: the film's clips play over its picture, which now carries the title and a play button
+  in place of the wide one below. Moving to the bin and the file's details (behind an "i") joined
+  Favourite, Watch later and Tags in one row. "More to watch", below "More with", is a row of random
+  videos with a button for others, playing once the page is scrolled to its end; `GET /api/media?sort=random` serves it. No schema change.
+- **Favourites and Watch later**, for videos and comics: buttons on the details page and in Shorts,
+  rows on Home, and a tab each at the top of Home. `PUT|DELETE /api/media/{id}/favorite` and
+  `/watch-later`; media JSON has `favorite` and `watchLater`; `GET /api/media` takes
+  `list=favorites|watch-later` and `sort=saved`.
+- **Tags** on videos and comics, with a page per tag, a Tags tab on Home, and search that matches
+  them. "Comedy" and "comedy" are one tag, and a tag goes away with its last item. `GET /api/tags`,
+  `POST /api/media/{id}/tags`, `DELETE /api/media/{id}/tags/{name}`, `GET /api/media?tag=`.
+- Adding an actor or a tag suggests the ones that exist as you type. A name nobody has asks before
+  it is created.
+- An actor's picture can be chosen from their videos' thumbnails (the button at the top right of
+  their page), or left automatic. That video's clips play, silently, at the top of the page. `PUT|DELETE /api/actors/{name}/portrait`.
+- Migration 0016, for the three above. It only adds: two nullable columns on `media`, and the tables
+  `tags`, `media_tags` and `actor_portraits`. No existing row changes, and rescans leave it alone.
+- Shorts has buttons down the right side: Favourite, Later, Tags, Sound, Details. Actors' names lead
+  to their pages; `GET /api/shorts` items carry `actors`, `favorite` and `watchLater`.
+- For libraries with many actors: "Find an actor" and a "Recently added" order on the Actors tab, and
+  Search offers the twenty with the most videos rather than all of them.
 - **Per-account media folders** (ADR 016). Each account's media lives in its own folder under
   the library root, named after the username and matched ignoring case: the account `shourya`
   reads `$VELORA_MEDIA_DIR/Shourya/movies/…` and `…/Shourya/comics/…`. A user sees, streams,

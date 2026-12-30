@@ -46,10 +46,16 @@ const actorsJSON = `coalesce((
 	from media_actors ma join actors a on a.id = ma.actor_id
 	where ma.media_id = m.id), '[]')`
 
+const tagsJSON = `coalesce((
+	select json_agg(t.name order by lower(t.name))
+	from media_tags mt join tags t on t.id = mt.tag_id
+	where mt.media_id = m.id), '[]')`
+
 // selectMedia selects the columns scanMedia reads, then any extra ones (scanned by its extra args).
 func selectMedia(extra string) string {
 	return `select m.id, m.owner_id, m.fingerprint, m.kind, m.title, m.rel_path, m.mime_type, m.size_bytes,
-	m.mod_time, m.added_at, cm.page_count, ` + actorsJSON + `,
+	m.mod_time, m.added_at, cm.page_count, ` + actorsJSON + `, ` + tagsJSON + `,
+	m.favorited_at is not null, m.watch_later_at is not null,
 	vm.extracted_at is not null, vm.duration_ms, vm.width, vm.height, vm.codec, vm.fps, vm.thumbnail_path,
 	case when vm.preview_source_mod_time = m.mod_time then vm.preview_path end,
 	case when vm.storyboard_source_mod_time = m.mod_time then vm.storyboard_path end, vm.storyboard, m.binned_at,
@@ -68,6 +74,7 @@ func scanMedia(row scanner, extra ...any) (media.Media, error) {
 		id         int64
 		pageCount  sql.NullInt64
 		actors     []byte
+		tags       []byte
 		extracted  sql.NullBool
 		durationMs sql.NullInt64
 		width      sql.NullInt64
@@ -83,7 +90,7 @@ func scanMedia(row scanner, extra ...any) (media.Media, error) {
 		unreadable bool
 	)
 	dest := append([]any{&id, &m.OwnerID, &m.Fingerprint, &m.Kind, &m.Title, &m.RelPath, &m.MimeType, &m.SizeBytes,
-		&m.ModTime, &m.AddedAt, &pageCount, &actors,
+		&m.ModTime, &m.AddedAt, &pageCount, &actors, &tags, &m.Favorite, &m.WatchLater,
 		&extracted, &durationMs, &width, &height, &codec, &fps, &thumb, &preview,
 		&sheet, &sheetJSON, &binnedAt, &clips, &unreadable}, extra...)
 	if err := row.Scan(dest...); err != nil {
@@ -99,6 +106,12 @@ func scanMedia(row scanner, extra ...any) (media.Media, error) {
 	}
 	if len(m.Actors) == 0 {
 		m.Actors = nil
+	}
+	if err := json.Unmarshal(tags, &m.Tags); err != nil {
+		return m, fmt.Errorf("decode tags: %w", err)
+	}
+	if len(m.Tags) == 0 {
+		m.Tags = nil
 	}
 	m.Unreadable = unreadable
 	if binnedAt.Valid {
@@ -119,17 +132,36 @@ func scanMedia(row scanner, extra ...any) (media.Media, error) {
 	return m, nil
 }
 
-// listWhere is the filter List and Count share; its arguments are $1 to $4.
+// listWhere is the filter List and Count share; its arguments are $1 to $5.
 func listWhere(owner int64, f media.ListFilter) (string, []any) {
-	return `where m.owner_id = $1 and m.missing_since is null and m.binned_at is null
+	where := `where m.owner_id = $1 and m.missing_since is null and m.binned_at is null
 		  and ($2::text = '' or m.kind = $2)
 		  and ($3::text = '' or exists (
 		      select 1 from media_actors ma join actors a on a.id = ma.actor_id
 		      where ma.media_id = m.id and a.name = $3))
 		  and ($4::text = '' or m.title ilike '%' || $4 || '%' escape '\' or exists (
 		      select 1 from media_actors ma join actors a on a.id = ma.actor_id
-		      where ma.media_id = m.id and a.name ilike '%' || $4 || '%' escape '\'))`,
-		[]any{owner, string(f.Kind), f.Actor, likeEscape(f.Query)}
+		      where ma.media_id = m.id and a.name ilike '%' || $4 || '%' escape '\') or exists (
+		      select 1 from media_tags mt join tags t on t.id = mt.tag_id
+		      where mt.media_id = m.id and t.name ilike '%' || $4 || '%' escape '\'))
+		  and ($5::text = '' or exists (
+		      select 1 from media_tags mt join tags t on t.id = mt.tag_id
+		      where mt.media_id = m.id and lower(t.name) = lower($5)))`
+	if col := savedColumn(f.List); col != "" {
+		where += ` and ` + col + ` is not null`
+	}
+	return where, []any{owner, string(f.Kind), f.Actor, likeEscape(f.Query), f.Tag}
+}
+
+// savedColumn says when an item was put on a list; "" for no list.
+func savedColumn(l media.SavedList) string {
+	switch l {
+	case media.Favorites:
+		return `m.favorited_at`
+	case media.WatchLater:
+		return `m.watch_later_at`
+	}
+	return ""
 }
 
 // playedAt is the owner's last watch or read of m; 'epoch' when there is none, so it can be compared.
@@ -157,6 +189,16 @@ func (r *MediaRepo) List(ctx context.Context, owner int64, f media.ListFilter) (
 	case media.SortPlayed:
 		key = playedAt
 		extra = ", " + playedAt
+	case media.SortRandom:
+		if f.After != nil {
+			return nil, errors.New("a random list has no next page")
+		}
+		key = `random()`
+	case media.SortSaved:
+		if key = savedColumn(f.List); key == "" {
+			return nil, errors.New("sorting by saved needs a list")
+		}
+		extra = ", " + key
 	}
 	order := ` order by lower(m.title), m.id`
 	if key != "" {
@@ -176,14 +218,16 @@ func (r *MediaRepo) List(ctx context.Context, owner int64, f media.ListFilter) (
 			last = f.After.DurationMs
 		case media.SortPlayed:
 			last = f.After.PlayedAt
+		case media.SortSaved:
+			last = f.After.SavedAt
 		default:
 			last = f.After.Title
 		}
 		args = append(args, last, id)
 		if key != "" {
-			where += ` and (` + key + `, m.id) < ($5, $6)`
+			where += ` and (` + key + `, m.id) < ($6, $7)`
 		} else {
-			where += ` and (lower(m.title), m.id) > (lower($5), $6)`
+			where += ` and (lower(m.title), m.id) > (lower($6), $7)`
 		}
 	}
 	limit := ""
@@ -198,17 +242,20 @@ func (r *MediaRepo) List(ctx context.Context, owner int64, f media.ListFilter) (
 	defer rows.Close()
 	out := []media.Media{}
 	for rows.Next() {
-		var played time.Time
+		var at time.Time // what the extra column holds
 		var dest []any
 		if extra != "" {
-			dest = append(dest, &played)
+			dest = append(dest, &at)
 		}
 		m, err := scanMedia(rows, dest...)
 		if err != nil {
 			return nil, err
 		}
-		if extra != "" {
-			m.PlayedAt = played.UTC()
+		switch f.Sort {
+		case media.SortPlayed:
+			m.PlayedAt = at.UTC()
+		case media.SortSaved:
+			m.SavedAt = at.UTC()
 		}
 		out = append(out, m)
 	}
@@ -343,16 +390,18 @@ func syncFolderActor(ctx context.Context, tx *sql.Tx, mediaID int64, name string
 }
 
 func (r *MediaRepo) ListActors(ctx context.Context, owner int64) ([]media.ActorCount, error) {
-	// The portrait rule is media.Portrait's: fewest actors, then added first.
+	// The portrait rule is media.Portrait's: the chosen one, else fewest actors, then added first.
 	rows, err := r.db.QueryContext(ctx, `
 		select a.name, count(*), coalesce(sum(vm.duration_ms), 0), min(m.added_at),
-			(array_agg(m.id order by n.actors, m.added_at, m.id) filter (where vm.extracted_at is not null and vm.thumbnail_path <> ''))[1],
-			(array_agg(m.mod_time order by n.actors, m.added_at, m.id) filter (where vm.extracted_at is not null and vm.thumbnail_path <> ''))[1]
+			(array_agg(m.id order by ap.media_id is null, n.actors, m.added_at, m.id) filter (where vm.extracted_at is not null and vm.thumbnail_path <> ''))[1],
+			(array_agg(m.mod_time order by ap.media_id is null, n.actors, m.added_at, m.id) filter (where vm.extracted_at is not null and vm.thumbnail_path <> ''))[1],
+			coalesce(bool_or(m.id = ap.media_id) filter (where vm.extracted_at is not null and vm.thumbnail_path <> ''), false)
 		from actors a
 		join media_actors ma on ma.actor_id = a.id
 		join media m on m.id = ma.media_id and m.missing_since is null and m.binned_at is null
 		cross join lateral (select count(*) as actors from media_actors x where x.media_id = m.id) n
 		left join video_metadata vm on vm.media_id = m.id
+		left join actor_portraits ap on ap.owner_id = m.owner_id and ap.actor_id = a.id and ap.media_id = m.id
 		where m.owner_id = $1
 		group by a.name
 		order by a.name`, owner)
@@ -367,7 +416,7 @@ func (r *MediaRepo) ListActors(ctx context.Context, owner int64) ([]media.ActorC
 			face sql.NullInt64
 			mod  sql.NullTime
 		)
-		if err := rows.Scan(&c.Name, &c.VideoCount, &c.DurationMs, &c.AddedAt, &face, &mod); err != nil {
+		if err := rows.Scan(&c.Name, &c.VideoCount, &c.DurationMs, &c.AddedAt, &face, &mod, &c.PortraitChosen); err != nil {
 			return nil, err
 		}
 		if face.Valid {

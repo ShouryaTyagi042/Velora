@@ -136,8 +136,9 @@ lost both. Cleanup runs at startup and hourly.
 | request headers | 64 KB | `MaxHeaderBytes` → 431 |
 | JSON body | 64 KB, one object, no unknown fields | `decode` → 400/413/415 |
 | `kind` / `sort` | `video\|comic` / `title\|recent` | handler → 400 |
-| `actor`, `q` | 1–200 bytes | handler → 400 |
+| `actor`, `tag`, `q` | 1–200 bytes | handler → 400 |
 | actor name (add) | 1–100 characters after trimming | handler → 400 |
+| tag (add) | 1–40 characters after trimming | handler → 400 |
 | `limit` | 1–200 (shorts 1–50) | handler → 400 |
 | `after` / `cursor` | opaque, ≤ 1 KB | handler → 400 |
 | shorts `seed` | ≤ 64 characters | handler → 400 |
@@ -213,7 +214,7 @@ needs `Authorization: Bearer <token>` — media URLs (stream, pages, thumbnails)
 | `POST /api/auth/login` `{"username","password"}` | `{"token","expiresAt","user"}`; `401` wrong credentials; `429` after 5 quick tries |
 | `POST /api/auth/logout` | `204`; the token stops working |
 | `GET /api/auth/me` | `{"id","username"}` |
-| `GET /api/media?kind=&actor=&q=&sort=title\|recent\|duration\|played&limit=&after=` | `{"items":[Media],"nextCursor","total"}` (`total` of all pages, on the first one only); `q` matches titles and actors' names; 60 per page by default (max 200); pass `nextCursor` as `after` for the next page; ETag/304 |
+| `GET /api/media?kind=&actor=&tag=&list=favorites\|watch-later&q=&sort=title\|recent\|duration\|played\|random\|saved&limit=&after=` | `{"items":[Media],"nextCursor","total"}` (`total` of all pages, on the first one only); `q` matches titles, actors' names and tags; `sort=saved` (last put on the list first) needs `list`; `sort=random` shuffles on every request and has neither `nextCursor` nor `total`; 60 per page by default (max 200); pass `nextCursor` as `after` for the next page; ETag/304 |
 | `GET /api/media/{id}` | `Media`, or `404` |
 | `GET /api/media/{id}/thumbnail?v=` | JPEG for a video (`202` + `Retry-After` while extraction is pending), page 1 for a comic; immutable with the current `v` |
 | `GET\|HEAD /api/media/{id}/stream` | the video file: `200`, `206` + `Content-Range` for `Range`, `416` past the end, `304` on `If-Modified-Since`; `400` for a comic |
@@ -235,6 +236,11 @@ needs `Authorization: Bearer <token>` — media URLs (stream, pages, thumbnails)
 | `GET /api/actors` | `{"items":[{"name","videoCount","durationMs","addedAt","portrait":{"mediaId","version"}}]}`; `addedAt` is when their first video was added; `portrait` is the video whose thumbnail stands for the actor (fewest actors, then added first), absent until one has a thumbnail |
 | `POST /api/media/{id}/actors` `{"name"}` | `200` Media; idempotent; `400` for a comic or a bad name |
 | `DELETE /api/media/{id}/actors/{name}` | `204`; `409` for a folder actor; `404` if not linked |
+| `PUT\|DELETE /api/actors/{name}/portrait` `{"mediaId"}` | `204`; that video's thumbnail stands for the actor, or the automatic choice again; `409` if it has no thumbnail; `portraitChosen` in `GET /api/actors` |
+| `PUT\|DELETE /api/media/{id}/favorite` · `…/watch-later` | `204`; idempotent; videos and comics; `favorite` / `watchLater` in Media and Shorts |
+| `GET /api/tags` | `{"items":[{"name","count","cover":{"mediaId","version"}}]}`, by name; a tag on nothing isn't listed |
+| `POST /api/media/{id}/tags` `{"name"}` | `200` Media; idempotent; "comedy" joins an existing "Comedy" |
+| `DELETE /api/media/{id}/tags/{name}` | `204`; `404` if not tagged with it |
 | `POST /api/scan` | `202 {"jobId","started"}` + `Location`; a scan already running is joined, not duplicated |
 | `GET /api/jobs` · `GET /api/jobs/{id}` | recent jobs (scan, extract, …): `status` running/done/failed/canceled, `done`/`total`, `result` |
 

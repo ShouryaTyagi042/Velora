@@ -62,6 +62,8 @@ func Run(t *testing.T, fresh func(t *testing.T) Store) {
 		"OwnersAreSeparate":           testOwnersSeparate,
 		"BinHidesAndRestores":         testBin,
 		"PurgeOnlyFromTheBin":         testPurge,
+		"SavedLists":                  testSaved,
+		"Tags":                        testTags,
 	}
 	names := make([]string, 0, len(tests))
 	for n := range tests {
@@ -379,6 +381,21 @@ func testPagination(t *testing.T, s Store) {
 				t.Fatalf("%s: page order differs at %d: %s vs %s", sort, i, paged[i].Title, all[i].Title)
 			}
 		}
+	}
+	orders := map[string]bool{}
+	for range 20 { // 8 items: twenty equal shuffles don't happen
+		got := titles(t, s, owner, media.ListFilter{Sort: media.SortRandom})
+		orders[fmt.Sprint(got)] = true
+		slices.Sort(got)
+		if len(slices.Compact(got)) != 8 {
+			t.Fatalf("random: %v", got)
+		}
+	}
+	if len(orders) < 2 {
+		t.Fatal("random: always the same order")
+	}
+	if got := titles(t, s, owner, media.ListFilter{Sort: media.SortRandom, Limit: 3}); len(got) != 3 {
+		t.Fatalf("random, 3: %v", got)
 	}
 	recent, _ := s.List(ctx, owner, media.ListFilter{Sort: media.SortRecent, Limit: 1})
 	if recent[0].Title != "title c" {

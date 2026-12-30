@@ -42,6 +42,9 @@ type shortItem struct {
 	StartPage    int      `json:"startPage,omitempty"`
 	PageCount    int      `json:"pageCount,omitempty"`
 	PageURLs     []string `json:"pageUrls,omitempty"`
+	Actors       []string `json:"actors,omitempty"`
+	Favorite     bool     `json:"favorite,omitempty"`
+	WatchLater   bool     `json:"watchLater,omitempty"`
 }
 
 type shortsResponse struct {
@@ -100,6 +103,7 @@ func (h *shortsHandlers) feed(w http.ResponseWriter, r *http.Request) error {
 	}
 	for _, it := range items {
 		si := shortItem{Kind: it.Kind, MediaID: it.MediaID, Title: it.Title, Version: it.Version,
+			Actors: it.Actors, Favorite: it.Favorite, WatchLater: it.WatchLater,
 			ThumbnailURL: fmt.Sprintf("/api/media/%s/thumbnail?v=%s", it.MediaID, it.Version)}
 		if it.Kind == "comic" {
 			start, n := shorts.ComicRun(seed, it.MediaID, it.PageCount, shorts.DefaultComicRun)

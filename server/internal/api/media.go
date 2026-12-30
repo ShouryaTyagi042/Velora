@@ -49,12 +49,19 @@ func decodeCursor(s string) (*media.Cursor, error) {
 
 func (h *mediaHandlers) list(w http.ResponseWriter, r *http.Request) error {
 	q := r.URL.Query()
-	f := media.ListFilter{Kind: media.Kind(q.Get("kind")), Actor: q.Get("actor"), Query: strings.TrimSpace(q.Get("q"))}
+	f := media.ListFilter{Kind: media.Kind(q.Get("kind")), Actor: q.Get("actor"), Query: strings.TrimSpace(q.Get("q")),
+		Tag: strings.TrimSpace(q.Get("tag")), List: media.SavedList(q.Get("list"))}
 	if f.Kind != "" && !f.Kind.Valid() {
 		return validation("kind must be video or comic")
 	}
 	if q.Has("actor") && (strings.TrimSpace(f.Actor) == "" || len(f.Actor) > maxActorLen) {
 		return validation("actor must be non-empty and at most %d bytes", maxActorLen)
+	}
+	if q.Has("tag") && (f.Tag == "" || len(f.Tag) > maxActorLen) {
+		return validation("tag must be non-empty and at most %d bytes", maxActorLen)
+	}
+	if f.List != "" && !f.List.Valid() {
+		return validation("list must be favorites or watch-later")
 	}
 	if len(f.Query) > maxActorLen {
 		return validation("q must be at most %d bytes", maxActorLen)
@@ -62,10 +69,15 @@ func (h *mediaHandlers) list(w http.ResponseWriter, r *http.Request) error {
 	switch s := media.Sort(q.Get("sort")); s {
 	case "":
 		f.Sort = media.SortTitle
-	case media.SortTitle, media.SortRecent, media.SortDuration, media.SortPlayed:
+	case media.SortTitle, media.SortRecent, media.SortDuration, media.SortPlayed, media.SortRandom:
+		f.Sort = s
+	case media.SortSaved:
+		if f.List == "" {
+			return validation("sort=saved needs a list")
+		}
 		f.Sort = s
 	default:
-		return validation("sort must be title, recent, duration or played")
+		return validation("sort must be title, recent, duration, played, random or saved")
 	}
 	limit := defaultLimit
 	if v := q.Get("limit"); v != "" {
@@ -77,6 +89,9 @@ func (h *mediaHandlers) list(w http.ResponseWriter, r *http.Request) error {
 	}
 	f.Limit = limit + 1 // one extra row says whether there is a next page
 	if v := q.Get("after"); v != "" {
+		if f.Sort == media.SortRandom {
+			return validation("sort=random has no next page")
+		}
 		c, err := decodeCursor(v)
 		if err != nil {
 			return err
@@ -93,13 +108,15 @@ func (h *mediaHandlers) list(w http.ResponseWriter, r *http.Request) error {
 	var next string
 	if len(items) > limit {
 		items = items[:limit]
-		next = encodeCursor(media.CursorAfter(items[limit-1]))
+		if f.Sort != media.SortRandom {
+			next = encodeCursor(media.CursorAfter(items[limit-1]))
+		}
 	}
 	if err := attachProgress(r, h.progress, items); err != nil {
 		return err
 	}
 	res := listResponse{Items: items, NextCursor: next}
-	if f.After == nil {
+	if f.After == nil && f.Sort != media.SortRandom {
 		n := len(items)
 		if next != "" { // otherwise this page is all there is
 			if n, err = h.repo.Count(r.Context(), userID(r), f); err != nil {

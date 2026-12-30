@@ -65,7 +65,10 @@ func TestListETagAndPagination(t *testing.T) {
 			t.Errorf("sort=%s = %d", sort, rec.Code)
 		}
 	}
-	for _, bad := range []string{"sort=junk", "limit=0", "limit=201", "limit=x", "after=!!!", "after=bm90IGpzb24"} {
+	if r := decodeBody[listResponse](t, get("/api/media?sort=random&limit=1", "")); len(r.Items) != 1 || r.NextCursor != "" || r.Total != nil {
+		t.Errorf("random page = %+v", r)
+	}
+	for _, bad := range []string{"sort=junk", "sort=random&after=" + recent.NextCursor, "limit=0", "limit=201", "limit=x", "after=!!!", "after=bm90IGpzb24"} {
 		if rec := get("/api/media?"+bad, ""); rec.Code != 400 {
 			t.Errorf("%s = %d", bad, rec.Code)
 		}

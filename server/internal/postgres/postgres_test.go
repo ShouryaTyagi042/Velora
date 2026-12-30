@@ -550,6 +550,35 @@ func TestPortraitsAndSorts(t *testing.T) {
 		t.Errorf("A was added with their first video, at %v; got %v", mod, a.AddedAt)
 	}
 
+	// The owner's choice beats the rule until it is taken back or leaves the library.
+	face := func() string {
+		t.Helper()
+		l, err := r.ListActors(ctx, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if l[0].VideoCount < 2 || l[0].PortraitChosen != (l[0].Portrait.MediaID != ids["solo"]) {
+			t.Fatalf("A = %+v", l[0])
+		}
+		return l[0].Portrait.MediaID
+	}
+	if err := r.SetPortrait(ctx, 1, "A", ids["newer"]); err != nil || face() != ids["newer"] {
+		t.Errorf("chosen portrait: %v", err)
+	}
+	r.MoveToBin(ctx, 1, ids["newer"])
+	if face() != ids["solo"] {
+		t.Error("a binned video still stands for A")
+	}
+	r.Restore(ctx, 1, ids["newer"])
+	if err := r.SetPortrait(ctx, 1, "A", ""); err != nil || face() != ids["solo"] {
+		t.Errorf("back to automatic: %v", err)
+	}
+	for _, c := range [][2]string{{"B", ids["solo"]}, {"Nobody", ""}, {"A", "999"}} {
+		if err := r.SetPortrait(ctx, 1, c[0], c[1]); !errors.Is(err, media.ErrNotFound) {
+			t.Errorf("SetPortrait(%v) = %v", c, err)
+		}
+	}
+
 	NewProgressRepo(db).PutVideo(ctx, 1, ids["solo"], 100, 1000, mod.Add(time.Minute))
 	NewProgressRepo(db).PutVideo(ctx, 1, ids["shared"], 100, 3000, mod)
 	for sort, want := range map[media.Sort]string{

@@ -6,7 +6,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -99,7 +101,12 @@ type Media struct {
 	Actors    []ActorTag `json:"actors,omitempty"`
 	Comic     *ComicMeta `json:"comic,omitempty"`
 	Video     *VideoMeta `json:"video,omitempty"`
-	Progress  *Progress  `json:"progress,omitempty"` // the requesting user's; set by the API layer
+	// Tags are the owner's own categories, by name.
+	Tags []string `json:"tags,omitempty"`
+	// Favorite and WatchLater: on the owner's lists of those names.
+	Favorite   bool      `json:"favorite,omitempty"`
+	WatchLater bool      `json:"watchLater,omitempty"`
+	Progress   *Progress `json:"progress,omitempty"` // the requesting user's; set by the API layer
 	// Unreadable: ffprobe failed on every attempt for this version of the file (corrupt or an
 	// unsupported container). The app says so instead of "preparing" forever.
 	Unreadable bool `json:"unreadable,omitempty"`
@@ -108,6 +115,8 @@ type Media struct {
 	// PlayedAt is the owner's last watch or read. Set only by a list sorted by SortPlayed, whose
 	// cursor needs it; zero when never played. Clients read progress.updatedAt instead.
 	PlayedAt time.Time `json:"-"`
+	// SavedAt is when it was put on the list being listed. Set only by SortSaved, like PlayedAt.
+	SavedAt time.Time `json:"-"`
 }
 
 // Progress is where one user is in one item (package progress has the rules and the store).
@@ -163,10 +172,36 @@ type ActorCount struct {
 	AddedAt time.Time `json:"addedAt"`
 	// Portrait is the video whose thumbnail stands for this actor; nil until one has a thumbnail.
 	Portrait *Portrait `json:"portrait,omitempty"`
+	// PortraitChosen: the owner picked it (SetPortrait), rather than the rule below.
+	PortraitChosen bool `json:"portraitChosen,omitempty"`
 }
 
-// Portrait points at a video's existing thumbnail: there are no pictures of actors as such.
-// Stores choose the video with the fewest actors (so it shows this person, not a co-star), then
+// TagCount is one row of GET /api/tags.
+type TagCount struct {
+	Name  string `json:"name"`
+	Count int    `json:"count"` // visible videos and comics
+	// Cover is the newest of them that has a picture.
+	Cover *Portrait `json:"cover,omitempty"`
+}
+
+// SavedList is one of the owner's two lists of things to come back to.
+type SavedList string
+
+const (
+	Favorites  SavedList = "favorites"
+	WatchLater SavedList = "watch-later"
+)
+
+// Valid reports whether l is a known list.
+func (l SavedList) Valid() bool { return l == Favorites || l == WatchLater }
+
+// HasTag reports whether m carries the tag, whatever its case.
+func (m Media) HasTag(name string) bool {
+	return slices.ContainsFunc(m.Tags, func(t string) bool { return strings.EqualFold(t, name) })
+}
+
+// Portrait points at an item's existing thumbnail: there are no pictures of actors as such.
+// Unless the owner chose one, stores choose the video with the fewest actors (so it shows this person, not a co-star), then
 // the one added first (so the face doesn't change with every new film).
 type Portrait struct {
 	MediaID string `json:"mediaId"`
@@ -184,9 +219,14 @@ var (
 	ErrNotFound = errors.New("media: not found")
 	// ErrNotVideo: the operation (actors, the bin) only applies to videos.
 	ErrNotVideo = errors.New("media: not a video")
+	// ErrNoPicture: a video without a thumbnail can't stand for an actor.
+	ErrNoPicture = errors.New("media: no thumbnail")
 	// ErrFolderActor: the link comes from the folder layout; rename the folder instead.
 	ErrFolderActor = errors.New("media: actor comes from the folder")
 )
 
 // MaxActorName is the longest actor name accepted, in runes.
 const MaxActorName = 100
+
+// MaxTagName is the longest tag accepted, in runes.
+const MaxTagName = 40
