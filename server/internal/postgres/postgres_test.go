@@ -546,6 +546,9 @@ func TestPortraitsAndSorts(t *testing.T) {
 	if b := actors[1]; b.VideoCount != 1 || b.Portrait == nil || b.Portrait.MediaID != ids["shared"] {
 		t.Errorf("B = %+v", b)
 	}
+	if a := actors[0]; !a.AddedAt.Equal(mod) {
+		t.Errorf("A was added with their first video, at %v; got %v", mod, a.AddedAt)
+	}
 
 	NewProgressRepo(db).PutVideo(ctx, 1, ids["solo"], 100, 1000, mod.Add(time.Minute))
 	NewProgressRepo(db).PutVideo(ctx, 1, ids["shared"], 100, 3000, mod)

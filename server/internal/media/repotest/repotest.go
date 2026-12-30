@@ -161,7 +161,7 @@ func testRescanIdempotent(t *testing.T, s Store) {
 		}
 	}
 	actors, _ := s.ListActors(context.Background(), owner)
-	if len(actors) != 1 || actors[0] != (media.ActorCount{Name: "A", VideoCount: 2}) {
+	if len(actors) != 1 || actors[0].Name != "A" || actors[0].VideoCount != 2 {
 		t.Fatalf("actors = %+v", actors)
 	}
 }

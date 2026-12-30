@@ -213,10 +213,13 @@ func (s *Store) ListActors(ctx context.Context, owner int64) ([]media.ActorCount
 		for _, a := range e.m.Actors {
 			c := counts[a.Name]
 			if c == nil {
-				c = &media.ActorCount{Name: a.Name}
+				c = &media.ActorCount{Name: a.Name, AddedAt: e.m.AddedAt}
 				counts[a.Name] = c
 			}
 			c.VideoCount++
+			if e.m.AddedAt.Before(c.AddedAt) {
+				c.AddedAt = e.m.AddedAt
+			}
 			c.DurationMs += lengthOf(e.m)
 			if e.m.Video == nil || !e.m.Video.HasThumbnail {
 				continue

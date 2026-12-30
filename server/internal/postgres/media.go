@@ -345,7 +345,7 @@ func syncFolderActor(ctx context.Context, tx *sql.Tx, mediaID int64, name string
 func (r *MediaRepo) ListActors(ctx context.Context, owner int64) ([]media.ActorCount, error) {
 	// The portrait rule is media.Portrait's: fewest actors, then added first.
 	rows, err := r.db.QueryContext(ctx, `
-		select a.name, count(*), coalesce(sum(vm.duration_ms), 0),
+		select a.name, count(*), coalesce(sum(vm.duration_ms), 0), min(m.added_at),
 			(array_agg(m.id order by n.actors, m.added_at, m.id) filter (where vm.extracted_at is not null and vm.thumbnail_path <> ''))[1],
 			(array_agg(m.mod_time order by n.actors, m.added_at, m.id) filter (where vm.extracted_at is not null and vm.thumbnail_path <> ''))[1]
 		from actors a
@@ -367,7 +367,7 @@ func (r *MediaRepo) ListActors(ctx context.Context, owner int64) ([]media.ActorC
 			face sql.NullInt64
 			mod  sql.NullTime
 		)
-		if err := rows.Scan(&c.Name, &c.VideoCount, &c.DurationMs, &face, &mod); err != nil {
+		if err := rows.Scan(&c.Name, &c.VideoCount, &c.DurationMs, &c.AddedAt, &face, &mod); err != nil {
 			return nil, err
 		}
 		if face.Valid {

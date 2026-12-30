@@ -232,7 +232,7 @@ needs `Authorization: Bearer <token>` — media URLs (stream, pages, thumbnails)
 | `GET /api/shorts?seed=&cursor=&limit=` | `{"seed","items","nextCursor"}`: a seeded shuffle of video clips (`clipUrl`, `startMs`) and comic page runs (`pageUrls`); no seed = new shuffle |
 | `GET /api/shorts/actors` | `{"items":[{"name","clipUrls"}]}`: per actor, the middle clip of up to 6 of their films, picked at random each time; actors without clips are left out |
 | `GET /api/shorts/{id}/{n}.mp4?v=` | one clip (720p, AAC, ranges, immutable) |
-| `GET /api/actors` | `{"items":[{"name","videoCount","durationMs","portrait":{"mediaId","version"}}]}`; `portrait` is the video whose thumbnail stands for the actor (fewest actors, then added first), absent until one has a thumbnail |
+| `GET /api/actors` | `{"items":[{"name","videoCount","durationMs","addedAt","portrait":{"mediaId","version"}}]}`; `addedAt` is when their first video was added; `portrait` is the video whose thumbnail stands for the actor (fewest actors, then added first), absent until one has a thumbnail |
 | `POST /api/media/{id}/actors` `{"name"}` | `200` Media; idempotent; `400` for a comic or a bad name |
 | `DELETE /api/media/{id}/actors/{name}` | `204`; `409` for a folder actor; `404` if not linked |
 | `POST /api/scan` | `202 {"jobId","started"}` + `Location`; a scan already running is joined, not duplicated |

@@ -159,6 +159,8 @@ type ActorCount struct {
 	Name       string `json:"name"`
 	VideoCount int    `json:"videoCount"`
 	DurationMs int64  `json:"durationMs"` // of all their videos together, as far as it is known
+	// AddedAt is when the first of their videos was added.
+	AddedAt time.Time `json:"addedAt"`
 	// Portrait is the video whose thumbnail stands for this actor; nil until one has a thumbnail.
 	Portrait *Portrait `json:"portrait,omitempty"`
 }
