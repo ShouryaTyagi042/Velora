@@ -58,6 +58,9 @@ say what to do.
 - The web build's server render no longer crashes, or warns, when it has no API host to find:
   it resolves the host from the page in the browser and the manifest on native. (`d617b7e`,
   `0e41bee`)
+- A file or folder name containing `..` (`Wait... What.mp4`) no longer fails the whole scan and
+  stops the server at startup. Migration 0013 narrows the `media_rel_path_relative` check to
+  `..` as a whole path segment.
 
 ## M0–M17 baseline — 2026-12-28
 

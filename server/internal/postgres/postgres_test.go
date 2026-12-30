@@ -80,6 +80,26 @@ func TestMigrateIsIdempotent(t *testing.T) {
 	}
 }
 
+// Dots in a name are ordinary; only a ".." path segment climbs out of the library (0013).
+func TestRelPathDots(t *testing.T) {
+	mod := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	for relPath, ok := range map[string]bool{
+		"one/movies/A/Wait... What.mp4": true,
+		"one/movies/A../..b.mp4":        true,
+		"../movies/a.mp4":               false,
+		"one/../two/movies/a.mp4":       false,
+		"one/movies/..":                 false,
+		"..":                            false,
+		"/one/movies/a.mp4":             false,
+	} {
+		r := NewMediaRepo(fresh(t))
+		v := media.Media{Fingerprint: "f", Kind: media.KindVideo, Title: "V", RelPath: relPath, MimeType: "video/mp4", SizeBytes: 1, ModTime: mod}
+		if _, err := r.Sync(context.Background(), 1, []media.Media{v}, mod); (err == nil) != ok {
+			t.Errorf("%q: err = %v, want accepted = %v", relPath, err, ok)
+		}
+	}
+}
+
 func TestVideoMetadataLifecycle(t *testing.T) {
 	db := fresh(t)
 	ctx := context.Background()
