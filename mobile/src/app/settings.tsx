@@ -37,7 +37,7 @@ export default function Settings() {
       <Text variant="caption" muted style={styles.section}>
         PLAYBACK
       </Text>
-      <Row label="Long-press previews" detail="Hold a video to see a short silent montage.">
+      <Row label="Long-press previews" detail="Hold a video to start a short silent montage.">
         <Switch
           value={s.previewsEnabled}
           onValueChange={s.setPreviewsEnabled}

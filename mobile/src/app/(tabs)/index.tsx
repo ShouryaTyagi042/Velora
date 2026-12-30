@@ -12,16 +12,19 @@ import { Skeleton } from '@/components/Skeleton';
 import { MediaCard } from '@/components/MediaCard';
 import { Screen } from '@/components/Screen';
 import { Text } from '@/components/Text';
+import { Hero } from '@/home/Hero';
+import { useFeatured } from '@/home/useFeatured';
 import { useAsync } from '@/hooks/useAsync';
 import { space, useColors } from '@/theme/theme';
 
 const RECENT = 10;
 
 function Row({ title, items }: { title: string; items: Media[] }) {
-  const preview = usePreview();
   const renderItem: ListRenderItem<Media> = useCallback(
-    ({ item }) => <MediaCard media={item} width={item.kind === 'video' ? 220 : 120} />,
-    [],
+    ({ item }) => (
+      <MediaCard media={item} width={item.kind === 'video' ? 220 : 120} previewKey={`${title}:${item.id}`} />
+    ),
+    [title],
   );
   return (
     <View style={styles.section}>
@@ -30,7 +33,6 @@ function Row({ title, items }: { title: string; items: Media[] }) {
       </Text>
       <FlatList
         horizontal
-        onScrollBeginDrag={preview?.stop}
         data={items}
         keyExtractor={(m) => m.id}
         renderItem={renderItem}
@@ -52,6 +54,8 @@ export default function Home() {
 function HomeScreen() {
   const c = useColors();
   const folder = useMediaFolder();
+  const preview = usePreview();
+  const { featured, shuffle } = useFeatured();
   // Recently added (sorted and limited by the server, on an index), plus Continue.
   const { state, refetch } = useAsync(async (signal) => {
     const [{ items: recent }, cont] = await Promise.all([
@@ -66,6 +70,13 @@ function HomeScreen() {
       refetch();
     }, [refetch]),
   );
+
+  // Pulling down also picks another film for the top; coming back to Home does not.
+  const refresh = () => {
+    preview?.stop();
+    shuffle();
+    refetch();
+  };
 
   let body;
   if (state.status === 'error' && !state.data) body = <ErrorView error={state.error} onRetry={refetch} />;
@@ -90,7 +101,8 @@ function HomeScreen() {
     body = (
       <ScrollView
         contentContainerStyle={styles.content}
-        refreshControl={<RefreshControl refreshing={state.status === 'loading'} onRefresh={refetch} />}>
+        refreshControl={<RefreshControl refreshing={state.status === 'loading'} onRefresh={refresh} />}>
+        {featured && <Hero key={featured.clipUrl} item={featured} />}
         {state.data.watching.length > 0 && <Row title="Continue Watching" items={state.data.watching} />}
         {state.data.reading.length > 0 && <Row title="Continue Reading" items={state.data.reading} />}
         <Row title="Recently added" items={state.data.recent} />

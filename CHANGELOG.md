@@ -30,9 +30,13 @@ say what to do.
   (or the browser page's host on web) on `EXPO_PUBLIC_API_PORT` (default `8080`), so a changed
   LAN IP needs no `.env` edit. `EXPO_PUBLIC_API_URL` still overrides it and is required for
   release builds. (`8c2c0f5`)
+- Home opens with a random film clip playing silently, its title over it; tap it for the film,
+  pull to refresh for another one. With Reduce Motion on it stays a still.
 
 ### Changed
 
+- A long-press preview keeps playing after you let go and while you scroll. It stops when
+  another preview starts, when you switch tab or open a video, or when Home is refreshed.
 - **Breaking — library layout.** Media at the root (`$VELORA_MEDIA_DIR/movies`, `…/comics`)
   is no longer scanned. Move it into an account folder:
   `mkdir "$VELORA_MEDIA_DIR/<username>" && mv "$VELORA_MEDIA_DIR"/{movies,comics} "$VELORA_MEDIA_DIR/<username>/"`,

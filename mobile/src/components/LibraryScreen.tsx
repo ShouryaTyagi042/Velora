@@ -17,7 +17,7 @@ import { haptic } from '@/haptics';
 import { useAsync } from '@/hooks/useAsync';
 import { usePagedList } from '@/hooks/usePagedList';
 import { useScan } from '@/hooks/useScan';
-import { PreviewProvider, usePreview } from '@/preview/PreviewProvider';
+import { PreviewProvider } from '@/preview/PreviewProvider';
 import { hitTarget, radius, space, useColors } from '@/theme/theme';
 
 import { EmptyView } from './EmptyView';
@@ -85,7 +85,6 @@ export function LibraryScreen(props: { kind: MediaKind; title: string }) {
 }
 
 function Library({ kind, title }: { kind: MediaKind; title: string }) {
-  const preview = usePreview();
   const folder = useMediaFolder();
   const { actor } = useLocalSearchParams<{ actor?: string }>();
   const { width } = useWindowDimensions();
@@ -110,7 +109,6 @@ function Library({ kind, title }: { kind: MediaKind; title: string }) {
       <FlatList
         data={items}
         onEndReached={loadMore}
-        onScrollBeginDrag={preview?.stop}
         onEndReachedThreshold={0.6}
         ListFooterComponent={loadingMore ? <ActivityIndicator style={styles.footer} /> : undefined}
         keyExtractor={(m) => m.id}

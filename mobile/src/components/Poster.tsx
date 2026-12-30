@@ -12,7 +12,17 @@ import { ProgressBar } from './ProgressBar';
 import { Text } from './Text';
 
 /** The card/detail image: the thumbnail when there is one, a kind icon while pending or on error. */
-export function Poster({ media, style, large }: { media: Media; style?: ViewStyle; large?: boolean }) {
+export function Poster({
+  media,
+  style,
+  large,
+  previewKey = media.id,
+}: {
+  media: Media;
+  style?: ViewStyle;
+  large?: boolean;
+  previewKey?: string;
+}) {
   const c = useColors();
   const reduce = useReduceMotion();
   const uri = thumbnailUrl(media);
@@ -46,7 +56,7 @@ export function Poster({ media, style, large }: { media: Media; style?: ViewStyl
           )}
         </View>
       )}
-      <PreviewOverlay mediaId={media.id} />
+      <PreviewOverlay previewKey={previewKey} />
       <ProgressBar media={media} />
     </View>
   );

@@ -10,9 +10,10 @@ import { space } from '@/theme/theme';
 import { Poster } from './Poster';
 import { Text } from './Text';
 
-type Props = { media: Media; width: number };
+/** previewKey: needed when the same media can be on screen twice; defaults to its id. */
+type Props = { media: Media; width: number; previewKey?: string };
 
-function MediaCardImpl({ media, width }: Props) {
+function MediaCardImpl({ media, width, previewKey = media.id }: Props) {
   const preview = usePreview();
   const subtitle =
     media.kind === 'video'
@@ -24,12 +25,11 @@ function MediaCardImpl({ media, width }: Props) {
       accessibilityRole="button"
       accessibilityLabel={`${media.title}, ${media.kind === 'video' ? 'video' : 'comic'}`}
       onPress={() => router.push({ pathname: '/media/[id]', params: { id: media.id } })}
-      onLongPress={preview && media.video?.hasPreview ? () => preview.start(media) : undefined}
+      onLongPress={preview && media.video?.hasPreview ? () => preview.start(media, previewKey) : undefined}
       delayLongPress={350}
-      onPressOut={preview?.activeId === media.id ? preview.stop : undefined}
       accessibilityHint={media.video?.hasPreview ? 'Press and hold to preview' : undefined}
       style={({ pressed }) => [{ width, opacity: pressed ? 0.75 : 1 }]}>
-      <Poster media={media} />
+      <Poster media={media} previewKey={previewKey} />
       <Text variant="headline" numberOfLines={1} style={styles.title}>
         {media.title}
       </Text>
