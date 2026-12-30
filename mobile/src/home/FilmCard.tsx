@@ -1,0 +1,56 @@
+import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+
+import type { VideoShortItem } from '@/api/shorts';
+import { IconButton } from '@/components/IconButton';
+import { OnPicture } from '@/components/OnPicture';
+import { SectionHeader } from '@/components/SectionHeader';
+import { openDetails } from '@/nav';
+import { radius, space, useColors, useGutter, useWide } from '@/theme/theme';
+
+import { FilmClip } from './FilmClip';
+
+type Props = {
+  item: VideoShortItem;
+  /** In view, and nothing else was asked to play. */
+  active: boolean;
+  onShuffle: () => void;
+  onLayout: (e: LayoutChangeEvent) => void;
+};
+
+/** A second film at random, further down Home, as wide as the page. */
+export function FilmCard({ item, active, onShuffle, onLayout }: Props) {
+  const c = useColors();
+  const wide = useWide();
+  const gutter = useGutter();
+  return (
+    <View onLayout={onLayout} style={styles.section}>
+      <SectionHeader title="Something to watch">
+        <View style={styles.shuffle}>
+          <IconButton icon="shuffle" label="Show something else" onPress={onShuffle} color={c.textMuted} />
+        </View>
+      </SectionHeader>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${item.title}, video`}
+        onPress={() => openDetails(item.mediaId)}
+        style={({ pressed }) => [
+          styles.frame,
+          {
+            marginHorizontal: gutter,
+            aspectRatio: wide ? 21 / 9 : 16 / 9,
+            backgroundColor: c.surfaceAlt,
+            opacity: pressed ? 0.75 : 1,
+          },
+        ]}>
+        <FilmClip key={item.clipUrl} item={item} run={active} />
+        <OnPicture title={item.title} />
+      </Pressable>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  section: { gap: space.xs },
+  shuffle: { marginRight: -space.sm },
+  frame: { borderRadius: radius.md, overflow: 'hidden' },
+});

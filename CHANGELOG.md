@@ -45,6 +45,8 @@ say what to do.
   videos, actor pages, "More with", Search. The front three cards show silent clips of their film;
   comics turn through their first pages. Only one list on a screen plays: scrolling a row starts it
   and stops the rest, and scrolling the page hands over to the row in view. Off with Reduce Motion.
+- "Something to watch" on Home, below the new videos: a second random film, never the one at the top,
+  playing silently while it is in view, with a button for another.
 - "Recently added actors" on Home: the ten whose first film was added last. `GET /api/actors` returns
   `addedAt` for it. No schema change.
 - In the Large layout and on the Actors tab, the title or name is on the picture, not under it.

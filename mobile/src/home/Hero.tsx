@@ -1,15 +1,13 @@
-import { Image } from 'expo-image';
-import { useVideoPlayer, VideoView } from 'expo-video';
-import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
-import { authedSource } from '@/api/client';
-import { absolute, type VideoShortItem } from '@/api/shorts';
+import type { VideoShortItem } from '@/api/shorts';
 import { Button } from '@/components/Button';
 import { IconButton } from '@/components/IconButton';
 import { Text } from '@/components/Text';
 import { openDetails, playVideo } from '@/nav';
-import { fadeInto, fill, scrim, space, useColors, useGutter, useReduceMotion, useWide } from '@/theme/theme';
+import { fadeInto, scrim, space, useColors, useGutter, useWide } from '@/theme/theme';
+
+import { FilmClip } from './FilmClip';
 
 /** Most of the window, with the next section showing below so it's plain there is more. */
 export function useHeroHeight(): number {
@@ -32,44 +30,12 @@ type Props = {
  */
 export function Hero({ item, active, onShuffle }: Props) {
   const c = useColors();
-  const reduce = useReduceMotion();
   const wide = useWide();
   const gutter = useGutter();
   const height = useHeroHeight();
-  const [playing, setPlaying] = useState(false);
-  const player = useVideoPlayer(authedSource(absolute(item.clipUrl)), (p) => {
-    p.muted = true;
-    p.loop = true;
-    p.audioMixingMode = 'mixWithOthers'; // muted, so it never interrupts the user's music
-  });
-  const run = active && !reduce;
-  useEffect(() => {
-    if (!run) return;
-    player.play();
-    return () => player.pause();
-  }, [player, run]);
   return (
     <View style={{ height, backgroundColor: c.surfaceAlt }}>
-      {!reduce && (
-        <VideoView
-          player={player}
-          style={fill}
-          contentFit="cover"
-          nativeControls={false}
-          surfaceType="textureView" // a SurfaceView doesn't scroll with the page on Android
-          onFirstFrameRender={() => setPlaying(true)}
-          pointerEvents="none"
-        />
-      )}
-      {(reduce || !playing) && (
-        <Image
-          source={authedSource(absolute(item.thumbnailUrl))}
-          style={StyleSheet.absoluteFill}
-          contentFit="cover"
-          cachePolicy="disk"
-          accessible={false}
-        />
-      )}
+      <FilmClip item={item} run={active} />
       <View style={[styles.top, { backgroundImage: scrim.down }]} pointerEvents="none" />
       <View style={[styles.fade, { backgroundImage: fadeInto(c.bg, 25) }]} pointerEvents="none" />
       {/* The picture opens the film too, for a thumb; Details says so to everyone else. */}

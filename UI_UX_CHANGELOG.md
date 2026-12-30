@@ -16,6 +16,7 @@ Where it disagrees with the sections below, this one is current.
 | Actor cards on Home play the middle clip of a film and fade to another every 6 to 10 seconds | Asked for. Only the three front cards play, and nothing plays on another tab or with Reduce Motion |
 | Every other row and list plays the same way once scrolled, one list at a time; comics turn their pages. The film at the top pauses meanwhile | Asked for. One list at a time keeps it calm, and keeps the number of videos a phone decodes low |
 | Shuffle button on Shorts | Asked for |
+| Something to watch: a second random film, on a card below the new videos | Asked for: it had gone when the film moved to the top |
 | Recently added actors, a row on Home after the new videos | Asked for |
 | Large cards say their title on the picture, over a short scrim | Asked for. Nothing under the picture, so more of the next one shows |
 | Actors tab in place of Videos: one actor to a row, playing the same way. All videos are a page, linked from Actors and Home | Asked for. The list of videos is still one press away |

@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { RefreshControl, ScrollView, StatusBar, StyleSheet, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { RefreshControl, ScrollView, StatusBar, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { getContinue, listActors, listMedia } from '@/api/media';
 import { useMediaFolder } from '@/auth/useMediaFolder';
@@ -10,6 +10,7 @@ import { ErrorView } from '@/components/ErrorView';
 import { IconButton } from '@/components/IconButton';
 import { MediaCarousel } from '@/components/MediaCarousel';
 import { Skeleton } from '@/components/Skeleton';
+import { FilmCard } from '@/home/FilmCard';
 import { Hero, HeroSkeleton, useHeroHeight } from '@/home/Hero';
 import { HomeBar, useHomeBarHeight } from '@/home/HomeBar';
 import { useFeatured } from '@/home/useFeatured';
@@ -42,7 +43,8 @@ function HomeScreen() {
   const active = useActive();
   const lists = useLive();
   const preview = usePreview();
-  const { featured, pending, shuffle } = useFeatured();
+  const films = useFeatured();
+  const { top, card, pending } = films;
   const { clips, refetch: refetchClips } = useActorClips();
   // Who there is, recently added (sorted and limited by the server, on an index), plus Continue.
   const home = useAsync(async (signal) => {
@@ -65,30 +67,36 @@ function HomeScreen() {
   // Progress changes while the player is open; refresh when Home comes back into view.
   useRefetchOnReturn(refetch);
 
-  // Pulling down also picks another film and other actors; coming back to Home does not.
+  // Pulling down also picks other films and other actors; coming back to Home does not.
   const refresh = () => {
     preview?.stop();
-    shuffle();
+    films.refetch();
     actors.shuffle();
     refetchClips();
     home.refresh();
   };
 
-  // What the page is scrolled to. Kept as the two answers that matter, so scrolling renders
-  // nothing until one of them changes.
-  const [at, setAt] = useState({ bar: false, hero: true });
-  const look = (y: number) => {
+  // What the page is scrolled to. Kept as the answers that matter, so scrolling renders nothing
+  // until one of them changes.
+  const [at, setAt] = useState({ bar: false, hero: true, card: false });
+  const page = useRef({ y: 0, card: { y: Infinity, height: 0 } });
+  const bottom = useWindowDimensions().height - tabInset;
+  const look = (change: Partial<typeof page.current>) => {
+    Object.assign(page.current, change);
+    const { y, card: box } = page.current;
+    const middle = box.y + box.height / 2 - y;
     const next = {
       bar: y > heroHeight * 0.45,
       hero: y < heroHeight - barHeight,
+      card: middle > barHeight && middle < bottom,
     };
-    if (next.bar !== at.bar || next.hero !== at.hero) setAt(next);
+    if (next.bar !== at.bar || next.hero !== at.hero || next.card !== at.card) setAt(next);
   };
 
   const data = state.data;
   const failed = state.status === 'error' && !data;
   const empty = data && data.videos.length === 0 && data.comics.length === 0;
-  const film = !failed && !empty && (featured !== undefined || pending);
+  const film = !failed && !empty && (top !== undefined || pending);
   const solid = !film || at.bar;
 
   let body;
@@ -116,19 +124,19 @@ function HomeScreen() {
           { paddingTop: film ? 0 : barHeight, paddingBottom: tabInset + space.xxl },
         ]}
         onScroll={(e) => {
-          look(e.nativeEvent.contentOffset.y);
+          look({ y: e.nativeEvent.contentOffset.y });
           lists?.pageMoved();
         }}
         scrollEventThrottle={32}
         refreshControl={
           <RefreshControl refreshing={home.refreshing} onRefresh={refresh} progressViewOffset={barHeight} />
         }>
-        {featured ? (
+        {top ? (
           <Hero
-            key={featured.clipUrl}
-            item={featured}
+            key={top.clipUrl}
+            item={top}
             active={active && at.hero && !lists?.byHand}
-            onShuffle={shuffle}
+            onShuffle={() => films.another('top')}
           />
         ) : (
           pending && <HeroSkeleton />
@@ -155,6 +163,14 @@ function HomeScreen() {
                 title="Recently added"
                 items={data.videos}
                 action={{ title: 'All videos', onPress: () => router.push('/videos') }}
+              />
+            )}
+            {card && (
+              <FilmCard
+                item={card}
+                active={at.card && !!lists?.playing && !lists.byHand}
+                onShuffle={() => films.another('card')}
+                onLayout={(e) => look({ card: e.nativeEvent.layout })}
               />
             )}
             {data.newActors.length > 0 && (
