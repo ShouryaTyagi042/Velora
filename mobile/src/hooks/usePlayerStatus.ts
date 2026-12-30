@@ -12,6 +12,8 @@ export type PlayerState = {
   duration: number;
   bufferedPosition: number;
   error?: PlayerError;
+  /** Show a seek straight away, before the next time update confirms it. */
+  jumped: (seconds: number) => void;
 };
 
 /**
@@ -45,6 +47,7 @@ export function usePlayerStatus(player: VideoPlayer): PlayerState {
     duration,
     bufferedPosition: time.bufferedPosition,
     error,
+    jumped: (currentTime) => setTime((t) => ({ ...t, currentTime })),
   };
 }
 

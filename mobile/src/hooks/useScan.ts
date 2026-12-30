@@ -12,6 +12,7 @@ const POLL_MS = 1000;
 export function useScan(onDone: () => void) {
   const [job, setJob] = useState<Job | null>(null);
   const [error, setError] = useState<Error | null>(null);
+  const [finished, setFinished] = useState(false);
   const alive = useRef(true);
   const onDoneRef = useRef(onDone);
   useEffect(() => {
@@ -26,15 +27,18 @@ export function useScan(onDone: () => void) {
 
   const scan = useCallback(async () => {
     setError(null);
+    setFinished(false);
     try {
       const { jobId } = await startScan();
       for (;;) {
         const j = await getJob(jobId);
         if (!alive.current) return;
         setJob(j);
+        if (j.status === 'failed') throw new Error(j.error ?? 'The scan failed on the server');
         if (j.status !== 'running') break;
         await new Promise((r) => setTimeout(r, POLL_MS));
       }
+      setFinished(true);
       onDoneRef.current();
     } catch (e) {
       if (alive.current) setError(e instanceof Error ? e : new Error(String(e)));
@@ -43,5 +47,5 @@ export function useScan(onDone: () => void) {
     }
   }, []);
 
-  return { scan, scanning: job !== null, job, error };
+  return { scan, scanning: job !== null, job, error, finished };
 }

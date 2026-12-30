@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { Image } from 'expo-image';
 import { VideoView, type VideoPlayer } from 'expo-video';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -6,11 +5,12 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { authedSource } from '@/api/client';
 import { absolute, type VideoShortItem } from '@/api/shorts';
 import { Button } from '@/components/Button';
-import { Icon } from '@/components/Icon';
+import { IconButton } from '@/components/IconButton';
 import { Surface } from '@/components/Surface';
 import { Text } from '@/components/Text';
 import { haptic } from '@/haptics';
-import { hitTarget, palette, radius, space } from '@/theme/theme';
+import { openDetails, playVideo } from '@/nav';
+import { fill, palette, radius, scrim, space } from '@/theme/theme';
 
 const c = palette.dark;
 
@@ -29,10 +29,7 @@ export function VideoShort({ item, player, height, muted, onToggleMute, bottomIn
     const offset = player ? player.currentTime * 1000 : 0;
     player?.pause();
     haptic.impact();
-    router.push({
-      pathname: '/player/[id]',
-      params: { id: item.mediaId, title: item.title, at: String(Math.floor((item.startMs + offset) / 1000)) },
-    });
+    playVideo(item.mediaId, Math.floor((item.startMs + offset) / 1000));
   };
   return (
     <View style={[styles.root, { height }]}>
@@ -44,9 +41,7 @@ export function VideoShort({ item, player, height, muted, onToggleMute, bottomIn
         accessible={false}
       />
       <View style={[StyleSheet.absoluteFill, { backgroundColor: c.overlay }]} />
-      {player && (
-        <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="contain" nativeControls={false} />
-      )}
+      {player && <VideoView player={player} style={fill} contentFit="contain" nativeControls={false} />}
       <Pressable
         style={StyleSheet.absoluteFill}
         onPress={() => {
@@ -54,20 +49,31 @@ export function VideoShort({ item, player, height, muted, onToggleMute, bottomIn
           onToggleMute();
         }}
         accessibilityRole="button"
-        accessibilityLabel={muted ? 'Unmute' : 'Mute'}
+        accessibilityLabel={muted ? 'Turn sound on' : 'Turn sound off'}
       />
-      <View style={[styles.bottom, { paddingBottom: bottomInset + space.lg }]} pointerEvents="box-none">
-        <View style={styles.flex} pointerEvents="none">
-          <Text variant="title" color={c.text} numberOfLines={2}>
-            {item.title}
-          </Text>
+      <View
+        style={[styles.bottom, { paddingBottom: bottomInset + space.lg, backgroundImage: scrim.up }]}
+        pointerEvents="box-none">
+        <View style={styles.caption} pointerEvents="box-none">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${item.title}. Details`}
+            onPress={() => openDetails(item.mediaId)}
+            style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+            <Text variant="title" color={c.text} numberOfLines={2}>
+              {item.title}
+            </Text>
+          </Pressable>
+          <Button title="Watch from here" icon="play" onPress={fromHere} dark />
         </View>
         <Surface role="control" dark style={styles.mute}>
-          <Icon name={muted ? 'mute' : 'sound'} color={c.text} label={muted ? 'Muted' : 'Sound on'} />
+          <IconButton
+            icon={muted ? 'mute' : 'sound'}
+            label={muted ? 'Turn sound on' : 'Turn sound off'}
+            onPress={onToggleMute}
+            color={c.text}
+          />
         </Surface>
-      </View>
-      <View style={[styles.cta, { bottom: bottomInset + space.xxl + hitTarget }]}>
-        <Button title="Watch from here" onPress={fromHere} />
       </View>
     </View>
   );
@@ -75,7 +81,7 @@ export function VideoShort({ item, player, height, muted, onToggleMute, bottomIn
 
 const styles = StyleSheet.create({
   root: { width: '100%', backgroundColor: c.bg, overflow: 'hidden' },
-  flex: { flex: 1 },
+  caption: { flex: 1, alignItems: 'flex-start', gap: space.md },
   bottom: {
     position: 'absolute',
     left: 0,
@@ -84,14 +90,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-end',
     paddingHorizontal: space.lg,
+    paddingTop: space.xxl * 2,
     gap: space.md,
   },
-  mute: {
-    width: hitTarget,
-    height: hitTarget,
-    borderRadius: radius.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cta: { position: 'absolute', left: space.lg },
+  mute: { borderRadius: radius.pill },
 });

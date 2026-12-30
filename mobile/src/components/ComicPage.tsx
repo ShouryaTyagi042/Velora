@@ -15,6 +15,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { authedSource } from '@/api/client';
 
 const MAX_SCALE = 5;
+const TAP_SCALE = 2.5;
 
 type Props = {
   uri: string;
@@ -31,7 +32,7 @@ function clamp(v: number, lo: number, hi: number) {
   return Math.min(Math.max(v, lo), hi);
 }
 
-/** One page: pinch to zoom, pan while zoomed, double-tap to reset, single tap toggles the UI. */
+/** One page: pinch to zoom, pan while zoomed, double-tap to zoom in or out, single tap toggles the UI. */
 function ComicPageImpl({ uri, width, height, onZoomChange, onTap, label }: Props) {
   const scale = useSharedValue(1);
   const savedScale = useSharedValue(1);
@@ -102,9 +103,24 @@ function ComicPageImpl({ uri, width, height, onZoomChange, onTap, label }: Props
 
   const doubleTap = useTapGesture({
     numberOfTaps: 2,
-    onActivate: () => {
+    onActivate: (e) => {
       'worklet';
-      reset();
+      if (zoomed.value) {
+        reset();
+        return;
+      }
+      // Zoom towards the point that was tapped.
+      const cfg = { reduceMotion: ReduceMotion.System };
+      const bx = bound(TAP_SCALE, width);
+      const by = bound(TAP_SCALE, height);
+      savedTx.value = clamp((width / 2 - e.x) * (TAP_SCALE - 1), -bx, bx);
+      savedTy.value = clamp((height / 2 - e.y) * (TAP_SCALE - 1), -by, by);
+      savedScale.value = TAP_SCALE;
+      scale.value = withTiming(TAP_SCALE, cfg);
+      tx.value = withTiming(savedTx.value, cfg);
+      ty.value = withTiming(savedTy.value, cfg);
+      zoomed.value = true;
+      scheduleOnRN(onZoomChange, true);
     },
   });
   const singleTap = useTapGesture({

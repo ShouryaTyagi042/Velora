@@ -1,0 +1,171 @@
+# Velora UI/UX changelog
+
+Date: 2026-12-30. What changed in `mobile/` and why. Finding numbers refer to
+[UI_UX_AUDIT.md](UI_UX_AUDIT.md).
+
+## After trying it on an iPhone
+
+Where it disagrees with the sections below, this one is current.
+
+| Change | Why |
+|---|---|
+| Tab pages end above the tab bar | It covered the last row: iOS only makes room by itself when a list is the first thing on the page |
+| The random film fills the top two thirds of Home and fades into the page, as an actor's picture does on theirs | The top was an empty title bar, and the film sat third |
+| Velora bar appears once you have scrolled; over the film there are only the buttons | Room for the picture |
+| Home order: film, actors, Continue watching, new videos, Continue reading, new comics | Follows from the film moving up |
+| Actor cards on Home play the middle clip of a film and fade to another every 6 to 10 seconds | Asked for. Only the three front cards play, and nothing plays on another tab or with Reduce Motion |
+| Everyone ("See all"): one actor to a row, playing the same way, or a list. No grid | Asked for |
+| "Go to actor" there: a wheel of names; the page behind follows as it comes to rest | Asked for. The button floats, so it is there however far down you are |
+| Explore actors shows ten at random, with a shuffle button; pulling to refresh shuffles too | Asked for |
+| Layout button beside sorting: Grid, Large, List | Asked for: two to a row, one to a row, titles with small pictures |
+
+Checked in a browser at 390 x 844 (dark, Home also light) and 1440 x 900. **The tab bar fix can only
+be seen on an iPhone and has not been.**
+
+## Second redesign: actors first
+
+Same date, second brief. Where it disagrees with the sections below, this one is current. Findings
+are the A numbers in the audit.
+
+| Change | Why |
+|---|---|
+| "Explore actors" is the first thing on Home: upright portraits, name, film count | A1 |
+| `/actor/<name>`: portrait, name, count, running time, sorting, a grid of their films | A1 |
+| `/actors`: everyone, by name or by number of films | A1 |
+| Actors on a film's page are portraits that lead to theirs; search results do the same | A1 |
+| Portraits are frames from the actor's own films (fewest actors in it first, then oldest). No frame: initials | A2 |
+| Pill filters removed; sorting is one line of text that opens a sheet | A3 |
+| Four sorts, and the count beside the heading | A3 |
+| Watched films are dimmed with a tick, part-watched ones show a bar and the time left | A4 |
+| Comics: Continue reading first, upright covers, the page you are on, or "Read" | A5 |
+| Search before typing: actors, new videos, comics | A6 |
+| Film page: picture, Play, actors, related; file facts are small, "Move to bin" is last | A7 |
+| Shorts: the title opens the film, a visible sound button, arrow keys and buttons on a computer | A8 |
+| Bin: worded Restore and Delete, a confirmation naming the film | A9 |
+| Our own sheets and dialogs instead of the browser's | A9 |
+
+**Design system.** Charcoal (`#101114`) rather than black, one periwinkle accent kept for progress,
+the current choice and links, white primary buttons. Instrument Sans in three weights and eight
+roles. Pictures have small corners (5), portraits and buttons 8; films are flat 16:9, people upright
+3:4, comics upright 2:3, so the shape says what a thing is. The play mark sits in a corner, off faces.
+
+**Kept.** Everything in the sections below except the actor filter row (B9), which the actor pages
+replace; old links to it redirect.
+
+**Found while checking.** Going back to Shorts from a film lost your place (browser): fixed. The
+player's controls overflowed at 390 px in a browser: the volume slider now needs a wider window.
+
+**Checked** in a browser with an invented library, at 390 x 844, 844 x 390 and 1440 x 900, dark, with
+the main screens also in light. **Not checked on a real phone.**
+
+## Player (rebuilt around the same `expo-video` engine and progress sync)
+
+| Change | Why |
+|---|---|
+| The player, and only the player, rotates. A button turns the picture (full screen in a browser) and keeps our controls | P1 |
+| New scrubber: tap or drag anywhere, downloaded part shown, time above the thumb | P5 |
+| Double-tap left or right to skip 10 s; more taps add up, with "+20 s" on screen | P6 |
+| Playback options: speed, and subtitles and audio tracks when the file has them. A sheet when upright, a side panel in landscape | P7 |
+| Speed and volume carry over to the next film | Second pass |
+| End card: next film by the same actor, or watch again. Nothing starts by itself | P3 |
+| "Next" button, in title order within the actor, skipping damaged files | P3 |
+| Only going to the background pauses, not Control Center or a banner | P4 |
+| Errors say what to do in plain words; "Try again" resumes where it stopped | P10 |
+| Title and actor come from the server; Close always leads somewhere | P11 |
+| Tap the total time for the time left | P12 |
+| Buffering replaces the play symbol | P9 |
+| A light veil under the controls, so white icons read on a bright scene | Second pass |
+| Browser: picture fits the window; Space/K, J/L, arrows, M, F, N, 0–9, Esc; mouse shows controls; click pauses; double-click is full screen; volume slider | P2, P8 |
+
+## Finding something to watch
+
+| Change | Why |
+|---|---|
+| Continue cards go straight back into the film or comic; details are on a small button | B1 |
+| Details page: Play first, then Start over and Mark watched. Position is re-read on return | B2–B5 |
+| Damaged files can't be played, and say why | B6 |
+| "More with …" row on the details page | B7 |
+| Sort by A–Z or newest, remembered | B8 |
+| The selected actor moves to the front of the filter row | B9 |
+| Cards: two-line titles, duration on the poster, a mark on watched films, progress bar | B10 |
+| Refresh spinner only when you asked; failed scans and failed pages are shown, with retry | B11, B12 |
+| Rescan is also in Settings, and a button in the browser | B13 |
+| Home: separate rows for videos and comics; the film has a scrim and its own Play button | B14, B15 |
+| Search finds actors, groups results, and offers actors before you type | B16, B17 |
+
+## Shorts, reader, account
+
+| Change | Why |
+|---|---|
+| Shorts start muted, and stay silent until the tab is open | S1, S2 |
+| Reader: page scrubber, double-tap zooms in and out, keyboard paging in a browser | R1–R3 |
+| Sign-in: Next moves to the password, show/hide password, focus drawn around the whole field | A1 |
+| Settings: grouped, a two-way choice for page direction, a real title | A2 |
+
+## Browser build
+
+| Change | Why |
+|---|---|
+| Its own navigation: bottom bar on narrow windows, side rail from 900 px | W1 |
+| Reloading keeps you signed in, for that browser tab only | W2 |
+| Columns follow the width; forms and details have a maximum width | W3 |
+| Page title, matching scrollbars, no white flash, focus ring, hover lift (`+html.tsx`) | Second pass |
+
+## Design system
+
+- Icons in the browser are now Material Symbols, as on Android. They were mixed Unicode glyphs and
+  emoji, and several different actions looked the same.
+- New shared parts: `Scrubber`, `IconButton`, `Chip`, `MediaRow`, `Notice`; `Button` has three
+  variants (primary, secondary, quiet). `theme/layout.ts` holds the width rules.
+- New tokens: `scrim`, `maxWidth`. Existing colours, type, spacing and radii are unchanged.
+- One dependency removed (`@react-native-community/slider`), none added.
+
+## Found by the second pass
+
+These were wrong **after** the first round, and only showed when the app was used:
+
+| Problem | Fix |
+|---|---|
+| In a browser, Play opened a paused film | `play()` ran before the video element existed; it now runs once it does |
+| In a browser, long-press previews showed a still, for the same reason | Same fix, plus a wait for the previous card's late pause |
+| The next short played unseen, with sound once unmuted | The pool now stops whatever isn't in view when it finishes loading |
+| An empty decoder message was drawn as bare text, which crashes React Native on a phone | Strict checks before drawing text |
+| Play button inside the Home film's button: invalid, and unreachable by keyboard | They are now side by side |
+| Selected, checked, disabled and slider values weren't announced in browsers | `aria-*` properties, which every platform reads |
+| Tab did nothing when the controls were hidden | Tab brings them back |
+| Reloading Settings or a details page left no way back | Home is placed behind it |
+| The end card dimmed the Close button | The bars are drawn above it |
+
+## Added after the redesign
+
+| Change | Notes |
+|---|---|
+| Seek thumbnails: the frame and its time above the finger while dragging | The play buttons step aside. Without a sheet, the time alone, as before |
+| Move to bin, on a video's page | No question asked, because Undo is right there |
+| Bin, in Settings | Restore or delete, one or all. Deleting names the video and the space it frees, and asks first |
+
+## Validation
+
+Run against an isolated demo library in a browser. The user's own library wasn't touched.
+
+- **Checks:** typecheck, lint and formatting pass. Release bundles build for iOS, Android and web.
+- **Used at 390×844:** sign-in (right and wrong password, sign-out), Home, Videos, Search, details,
+  player, reader, Shorts, Settings with a rescan. **844×390:** Home previews, player with options.
+  **768×1024:** the four browsing tabs, for overflow only. **1280×800:** Home, Videos, player and end card.
+- **Themes:** dark for most screens; Settings, Shorts and sign-in in light.
+- **Player:** resume, scrub, triple-tap skip, all shortcuts except Up, J, L and N, speed,
+  next, end card, damaged file, auto-hide, keyboard focus, full screen.
+- **Console:** no errors from the app after the fixes above.
+
+## Remaining
+
+Velora is a phone app; the browser build is only used for testing.
+
+1. **Nothing native has been run.** There is no iOS simulator or phone on this machine. Check on a
+   phone: rotation, haptics, double-tap, pinch and double-tap zoom, subtitle and audio tracks,
+   VoiceOver, Control Center not pausing.
+2. "Next" follows title order, so `Part 10` comes before `Part 2` unless files are zero-padded.
+3. No picture-in-picture. The reasons are in the audit.
+
+Browser only, and not planned: films get 401 from the real server (the browser can't send the sign-in
+header for video), and subtitles and audio tracks can't be chosen.

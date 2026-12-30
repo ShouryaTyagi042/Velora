@@ -30,11 +30,55 @@ say what to do.
   (or the browser page's host on web) on `EXPO_PUBLIC_API_PORT` (default `8080`), so a changed
   LAN IP needs no `.env` edit. `EXPO_PUBLIC_API_URL` still overrides it and is required for
   release builds. (`8c2c0f5`)
-- Home opens with a random film clip playing silently, its title over it; tap it for the film,
-  pull to refresh for another one. With Reduce Motion on it stays a still.
+- Home opens with a random film clip playing silently across the top of the screen, fading into the
+  page, its title over it; tap it for the film, pull to refresh for another one. Scrolling down
+  brings in the Velora bar. With Reduce Motion on it stays a still.
+- "Explore actors" on Home plays: the three front cards show a silent clip of that actor and every
+  few seconds fade to one from another of their films; scrolling the row starts the next ones.
+  "See all" does the same, one actor to a row (or a plain list). Reduce Motion keeps the portraits
+  still.
+- "Explore actors" shows ten actors at random, with a button to show others.
+- "Go to actor" on the page of all actors: a wheel of names that moves the page as it turns.
+- `GET /api/shorts/actors`: per actor, the middle clip of up to six of their films, picked anew on
+  every request. No schema change.
+- Layouts for Videos, Comics and actor pages: Grid (two to a row on a phone), Large (one to a row)
+  and List (a title beside a small picture). Remembered, separately for videos, comics and
+  actors.
+- Player: rotates to landscape with its own controls, a new scrubber, double-tap to skip, playback
+  speed, subtitle and audio track choice, an end card and a Next button (same actor, title order).
+  In a browser: keyboard shortcuts, volume and full screen.
+- Start over and Mark watched on the details page, and a row of more films with the same actor.
+- **Actors have pages.** Home opens with "Explore actors", a row of portraits; each leads to that
+  actor's page (all their films, total running time, sorting). "See all" lists everyone. Portraits
+  are frames from the actor's own films; someone with no usable frame gets their initials.
+- `GET /api/actors` also returns `durationMs` and `portrait` (`{mediaId, version}`, absent when no
+  film of theirs has a thumbnail). `GET /api/media` accepts `sort=duration` and `sort=played`,
+  returns `total` with the first page, and `q` matches actor names as well as titles. All additive;
+  no schema change.
+- Sort Videos by newest, title, length or recently watched, and Comics likewise; the choice is
+  remembered.
+- Search matches actors and their films, and shows actors, new videos and comics before you type.
+- Reader: a page scrubber, double-tap to zoom in, and arrow keys in a browser.
+- Rescan library in Settings.
+- **Seek thumbnails.** Dragging the player's seek bar shows the film at that point. The server
+  makes one sheet of up to 100 frames per film in the background (`GET /api/media/{id}/storyboard`,
+  `video.storyboard`, migration 0014). Films already in the library get theirs after the next start.
+- **Bin.** "Move to bin" on a video's page hides it everywhere; Settings → Bin restores it or
+  deletes its file from the server for good, one at a time or all at once (`/api/bin`, migration
+  0015). Videos only. Deleting needs write access to the media folder: the systemd unit in
+  `deploy/` keeps it read-only, and `deploy/setup.md` says how to allow it.
 
 ### Changed
 
+- Second app redesign, around actors: charcoal palette, Instrument Sans (bundled, OFL), no pill
+  filters. The actor filter on Videos is gone; `/videos?actor=X` now opens `/actor/X`. Reasons are
+  in `UI_UX_CHANGELOG.md`.
+- First app redesign; every change and its reason is in `UI_UX_CHANGELOG.md`, the findings behind it in
+  `UI_UX_AUDIT.md`. The ones you will notice: Continue cards resume at once instead of opening
+  details, Shorts start muted, and only leaving the app pauses a film (Control Center doesn't).
+- The browser build has its own navigation (bottom bar, or a side rail on wide windows) and stays
+  signed in when reloaded, for that tab only.
+- Removed the `@react-native-community/slider` dependency.
 - A long-press preview keeps playing after you let go and while you scroll. It stops when
   another preview starts, when you switch tab or open a video, or when Home is refreshed.
 - **Breaking — library layout.** Media at the root (`$VELORA_MEDIA_DIR/movies`, `…/comics`)
@@ -59,6 +103,8 @@ say what to do.
 
 ### Fixed
 
+- iPhone: the tab bar covered the last row on Home, Videos, Comics and Search. Those pages now end
+  above it.
 - The web build's server render no longer crashes, or warns, when it has no API host to find:
   it resolves the host from the page in the browser and the manifest on native. (`d617b7e`,
   `0e41bee`)

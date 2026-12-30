@@ -1,19 +1,22 @@
-import { useFocusEffect } from 'expo-router';
 import { Image } from 'expo-image';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AppState, FlatList, RefreshControl, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { FlatList, Platform, RefreshControl, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { getShorts, absolute, type ShortItem } from '@/api/shorts';
 import { authHeaders } from '@/auth/token';
+import { useBinned } from '@/binned';
 import { EmptyView } from '@/components/EmptyView';
 import { ErrorView } from '@/components/ErrorView';
+import { IconButton } from '@/components/IconButton';
 import { Loading } from '@/components/Loading';
+import { useActive } from '@/hooks/useActive';
 import { useAsync } from '@/hooks/useAsync';
+import { useKeys } from '@/hooks/useKeys';
 import { ComicShort } from '@/shorts/ComicShort';
 import { useShortsPool } from '@/shorts/useShortsPool';
 import { VideoShort } from '@/shorts/VideoShort';
-import { palette } from '@/theme/theme';
+import { palette, radius, scrim, space, useTabInset, useWide } from '@/theme/theme';
 
 type Feed = { seed: string; items: ShortItem[]; cursor?: string };
 type Viewable = { index?: number | null; isViewable: boolean };
@@ -24,11 +27,11 @@ type Viewable = { index?: number | null; isViewable: boolean };
  */
 export default function Shorts() {
   const insets = useSafeAreaInsets();
+  const tabInset = useTabInset();
   const [height, setHeight] = useState(0);
   const [index, setIndex] = useState(0);
-  const [focused, setFocused] = useState(true);
-  const [foreground, setForeground] = useState(true);
-  const [muted, setMuted] = useState(false);
+  const active = useActive(); // tabs can mount before they are ever shown
+  const [muted, setMuted] = useState(true); // sound is the user's choice, not a surprise
 
   // First page through useAsync (a refresh bumps the nonce: no seed = the server picks a new
   // shuffle); later pages of the same seed append.
@@ -65,19 +68,9 @@ export default function Shorts() {
     setNonce((n) => n + 1);
   };
 
-  useFocusEffect(
-    useCallback(() => {
-      setFocused(true);
-      return () => setFocused(false);
-    }, []),
-  );
-  useEffect(() => {
-    const sub = AppState.addEventListener('change', (s) => setForeground(s === 'active'));
-    return () => sub.remove();
-  }, []);
-
-  const items = useMemo(() => feed?.items ?? [], [feed]);
-  const { playerFor } = useShortsPool(items, index, focused && foreground, muted);
+  const { ids: binned } = useBinned();
+  const items = useMemo(() => (feed?.items ?? []).filter((i) => !binned.has(i.mediaId)), [feed, binned]);
+  const { playerFor } = useShortsPool(items, index, active, muted);
 
   // Warm the next comic's pages so it opens instantly.
   useEffect(() => {
@@ -87,6 +80,21 @@ export default function Shorts() {
         () => {},
       );
   }, [items, index]);
+
+  // A mouse or keyboard can't swipe.
+  const list = useRef<FlatList<ShortItem>>(null);
+  const wide = useWide();
+  const goTo = (i: number) => {
+    if (i >= 0 && i < items.length) list.current?.scrollToIndex({ index: i, animated: true });
+  };
+  useKeys((key) => {
+    if (!active || height === 0) return false;
+    if (key === 'ArrowDown' || key === 'PageDown') goTo(index + 1);
+    else if (key === 'ArrowUp' || key === 'PageUp') goTo(index - 1);
+    else if (key === 'm') setMuted((m) => !m);
+    else return false;
+    return true;
+  });
 
   const [onViewable] = useState(() => ({ viewableItems }: { viewableItems: Viewable[] }) => {
     const v = viewableItems.find((x) => x.isViewable && x.index != null);
@@ -101,15 +109,15 @@ export default function Shorts() {
         height={height}
         muted={muted}
         onToggleMute={() => setMuted((m) => !m)}
-        bottomInset={insets.bottom + 56}
+        bottomInset={tabInset}
       />
     ) : (
       <ComicShort
         item={item}
-        active={i === index && focused && foreground}
+        active={i === index && active}
         height={height}
         topInset={insets.top}
-        bottomInset={insets.bottom + 56}
+        bottomInset={tabInset}
       />
     );
 
@@ -119,6 +127,7 @@ export default function Shorts() {
   else if (items.length === 0)
     body = (
       <EmptyView
+        icon="shorts"
         title="No shorts yet"
         detail="Clips are cut from your films after a scan; comics appear straight away. Pull down to check again."
       />
@@ -126,6 +135,7 @@ export default function Shorts() {
   else
     body = (
       <FlatList
+        ref={list}
         data={items}
         keyExtractor={(it) => `${it.kind}-${it.mediaId}`}
         renderItem={renderItem}
@@ -150,11 +160,44 @@ export default function Shorts() {
       />
     );
 
+  // A covered screen can report no height; taking it would drop the list and lose the place in it.
+  const measure = (e: LayoutChangeEvent) => {
+    if (e.nativeEvent.layout.height > 0) setHeight(e.nativeEvent.layout.height);
+  };
+
   return (
-    <View style={styles.root} onLayout={(e: LayoutChangeEvent) => setHeight(e.nativeEvent.layout.height)}>
+    <View style={styles.root} onLayout={measure}>
       {body}
+      {Platform.OS === 'web' && wide && items.length > 1 && (
+        <View style={styles.steps}>
+          <IconButton
+            icon="up"
+            label="Previous short"
+            onPress={() => goTo(index - 1)}
+            disabled={index === 0}
+            color={palette.dark.text}
+          />
+          <IconButton
+            icon="down"
+            label="Next short"
+            onPress={() => goTo(index + 1)}
+            disabled={index === items.length - 1}
+            color={palette.dark.text}
+          />
+        </View>
+      )}
     </View>
   );
 }
 
-const styles = StyleSheet.create({ root: { flex: 1, backgroundColor: palette.dark.bg } });
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: palette.dark.bg },
+  steps: {
+    position: 'absolute',
+    right: space.lg,
+    top: '50%',
+    transform: [{ translateY: -44 }],
+    borderRadius: radius.pill,
+    backgroundColor: scrim.badge,
+  },
+});

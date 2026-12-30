@@ -1,12 +1,13 @@
 import { useFocusEffect } from 'expo-router';
 import { useVideoPlayer, VideoView, type VideoPlayer } from 'expo-video';
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
-import { StyleSheet } from 'react-native';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Platform } from 'react-native';
 
 import { authedSource, baseUrl } from '@/api/client';
 import type { Media } from '@/api/media';
 import { haptic } from '@/haptics';
 import { useSettings } from '@/settings/settings';
+import { fill } from '@/theme/theme';
 
 type Preview = {
   /** The card being previewed. A film can be on screen twice (two Home rows), so not its id. */
@@ -77,11 +78,22 @@ export function usePreview(): Preview | null {
 /** Drawn over a poster while its card is the one being previewed. */
 export function PreviewOverlay({ previewKey }: { previewKey: string }) {
   const p = usePreview();
-  if (!p || p.activeKey !== previewKey) return null;
+  return p?.activeKey === previewKey ? <Playing player={p.player} /> : null;
+}
+
+function Playing({ player }: { player: VideoPlayer }) {
+  // In a browser play() only reaches a video element that is already there, and this one just arrived.
+  // The wait lets the previous card's element go first: leaving the page pauses it, and expo-video
+  // passes that pause on to every view of the same player.
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const t = setTimeout(() => player.play(), 100);
+    return () => clearTimeout(t);
+  }, [player]);
   return (
     <VideoView
-      player={p.player}
-      style={StyleSheet.absoluteFill}
+      player={player}
+      style={fill}
       contentFit="cover"
       nativeControls={false}
       surfaceType="textureView" // clips to the card and moves with it while scrolling on Android

@@ -26,7 +26,7 @@ export function Skeleton({
   return (
     <Animated.View
       style={[
-        { width, height, aspectRatio, backgroundColor: c.skeleton, borderRadius: round ? radius.pill : radius.md },
+        { width, height, aspectRatio, backgroundColor: c.skeleton, borderRadius: round ? radius.pill : radius.sm },
         style,
       ]}
     />
@@ -38,13 +38,20 @@ export function CardGridSkeleton({
   columns,
   cardWidth,
   aspect,
+  gap,
+  gutter,
 }: {
   columns: number;
   cardWidth: number;
   aspect: number;
+  gap: number;
+  gutter: number;
 }) {
   return (
-    <View style={styles.grid} accessibilityLabel="Loading" accessibilityRole="progressbar">
+    <View
+      style={[styles.grid, { gap, paddingHorizontal: gutter }]}
+      accessibilityLabel="Loading"
+      accessibilityRole="progressbar">
       {Array.from({ length: columns * 3 }, (_, i) => (
         <View key={i} style={{ width: cardWidth, gap: space.sm }}>
           <Skeleton width="100%" aspectRatio={aspect} />
@@ -56,6 +63,42 @@ export function CardGridSkeleton({
   );
 }
 
+/** The same for a list of rows. */
+export function ListSkeleton({
+  columns,
+  rowWidth,
+  thumb,
+  aspect,
+  gap,
+  gutter,
+}: {
+  columns: number;
+  rowWidth: number;
+  thumb: number;
+  aspect: number;
+  gap: number;
+  gutter: number;
+}) {
+  return (
+    <View
+      style={[styles.grid, { columnGap: gap, rowGap: space.md, paddingHorizontal: gutter }]}
+      accessibilityLabel="Loading"
+      accessibilityRole="progressbar">
+      {Array.from({ length: columns * 8 }, (_, i) => (
+        <View key={i} style={[styles.row, { width: rowWidth }]}>
+          <Skeleton width={thumb} aspectRatio={aspect} />
+          <View style={styles.lines}>
+            <Skeleton width="70%" height={14} />
+            <Skeleton width="40%" height={10} />
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md, paddingHorizontal: space.lg },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  lines: { flex: 1, gap: space.sm },
+  grid: { flexDirection: 'row', flexWrap: 'wrap' },
 });

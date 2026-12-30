@@ -2,9 +2,16 @@ import { Text as RNText, type TextProps } from 'react-native';
 
 import { typography, useColors, type TypeRole } from '@/theme/theme';
 
-type Props = TextProps & { variant?: TypeRole; muted?: boolean; color?: string };
+type Props = TextProps & {
+  variant?: TypeRole;
+  muted?: boolean;
+  /** Quieter still: for what is rarely read. */
+  faint?: boolean;
+  color?: string;
+};
 
-export function Text({ variant = 'body', muted, color, style, ...rest }: Props) {
+export function Text({ variant = 'body', muted, faint, color, style, ...rest }: Props) {
   const c = useColors();
-  return <RNText {...rest} style={[typography[variant], { color: color ?? (muted ? c.textMuted : c.text) }, style]} />;
+  const tint = color ?? (faint ? c.textFaint : muted ? c.textMuted : c.text);
+  return <RNText {...rest} style={[typography[variant], { color: tint }, style]} />;
 }

@@ -4,8 +4,9 @@ import { StyleSheet, View, type ViewStyle } from 'react-native';
 
 import { authedSource } from '@/api/client';
 import { thumbnailUrl, type Media } from '@/api/media';
+import { formatTime } from '@/hooks/usePlayerStatus';
 import { PreviewOverlay } from '@/preview/PreviewProvider';
-import { motion, radius, space, useColors, useReduceMotion } from '@/theme/theme';
+import { motion, palette, radius, scrim, space, useColors, useReduceMotion } from '@/theme/theme';
 
 import { Icon } from './Icon';
 import { ProgressBar } from './ProgressBar';
@@ -17,11 +18,14 @@ export function Poster({
   style,
   large,
   previewKey = media.id,
+  resume,
 }: {
   media: Media;
   style?: ViewStyle;
   large?: boolean;
   previewKey?: string;
+  /** Pressing it plays: say so. */
+  resume?: boolean;
 }) {
   const c = useColors();
   const reduce = useReduceMotion();
@@ -34,7 +38,8 @@ export function Poster({
       {uri && failed !== uri ? (
         <Image
           source={authedSource(uri)}
-          style={StyleSheet.absoluteFill}
+          // A finished film steps back, so what is left to see stands out.
+          style={[StyleSheet.absoluteFill, !large && media.progress?.completed && styles.seen]}
           contentFit="cover"
           cachePolicy="disk"
           transition={reduce ? 0 : motion.fast}
@@ -45,24 +50,59 @@ export function Poster({
         <View style={styles.center}>
           <Icon name={media.kind} size={large ? 'xl' : 'lg'} color={c.textMuted} />
           {pending && (
-            <Text variant="caption" muted>
+            <Text variant="caption" muted style={styles.middle}>
               Preparing preview…
             </Text>
           )}
           {media.unreadable && (
-            <Text variant="caption" muted>
+            <Text variant="caption" muted style={styles.middle}>
               Can’t read this file
             </Text>
           )}
         </View>
       )}
       <PreviewOverlay previewKey={previewKey} />
+      {resume && media.kind === 'video' && (
+        // In the corner: the middle of the picture is what the film is recognised by.
+        <View style={styles.play} pointerEvents="none">
+          <Icon name="play" color={palette.dark.text} />
+        </View>
+      )}
+      {!large && media.progress?.completed && (
+        <View style={[styles.badge, styles.done]}>
+          <Icon name="check" size="sm" color={palette.dark.text} />
+        </View>
+      )}
+      {!large && !resume && media.video && (
+        <View style={[styles.badge, styles.length]}>
+          <Text variant="caption" color={palette.dark.text} style={styles.tabular}>
+            {formatTime(media.video.durationMs / 1000)}
+          </Text>
+        </View>
+      )}
       <ProgressBar media={media} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  frame: { width: '100%', borderRadius: radius.md, overflow: 'hidden' },
+  frame: { width: '100%', borderRadius: radius.sm, overflow: 'hidden' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.xs },
+  middle: { textAlign: 'center' },
+  seen: { opacity: 0.45 },
+  play: {
+    position: 'absolute',
+    left: space.sm,
+    bottom: space.sm + space.xs,
+    width: 36,
+    height: 36,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: scrim.badge,
+  },
+  badge: { position: 'absolute', right: 6, borderRadius: radius.sm, backgroundColor: scrim.badge },
+  done: { top: 6, padding: space.xs },
+  length: { bottom: 6, paddingHorizontal: 5, paddingVertical: 1 },
+  tabular: { fontVariant: ['tabular-nums'] },
 });

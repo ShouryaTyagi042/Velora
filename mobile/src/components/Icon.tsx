@@ -3,28 +3,55 @@ import { SymbolView } from 'expo-symbols';
 
 import { iconSize, useColors } from '@/theme/theme';
 
-import { Text } from './Text';
-
-/** App icons: one name per meaning, SF Symbol on iOS, Material Symbol on Android, a glyph on web. */
+/** App icons: one name per meaning, SF Symbol on iOS, Material Symbol on Android and web. */
 const icons = {
-  close: { ios: 'xmark', android: 'close', glyph: '✕' },
-  play: { ios: 'play.fill', android: 'play_arrow', glyph: '▶' },
-  pause: { ios: 'pause.fill', android: 'pause', glyph: '❚❚' },
-  fullscreen: { ios: 'arrow.up.left.and.arrow.down.right', android: 'fullscreen', glyph: '⤢' },
-  horizontal: { ios: 'arrow.left.and.right', android: 'swap_horiz', glyph: '⇆' },
-  vertical: { ios: 'arrow.up.and.down', android: 'swap_vert', glyph: '⇅' },
-  video: { ios: 'film', android: 'movie', glyph: '▶' },
-  comic: { ios: 'book', android: 'menu_book', glyph: '▤' },
-  remove: { ios: 'xmark.circle.fill', android: 'cancel', glyph: '✕' },
-  search: { ios: 'magnifyingglass', android: 'search', glyph: '⌕' },
-  refresh: { ios: 'arrow.clockwise', android: 'refresh', glyph: '↻' },
-  wifiOff: { ios: 'wifi.slash', android: 'wifi_off', glyph: '!' },
-  back10: { ios: 'gobackward.10', android: 'replay_10', glyph: '↺' },
-  fwd10: { ios: 'goforward.10', android: 'forward_10', glyph: '↻' },
-  settings: { ios: 'gearshape', android: 'settings', glyph: '⚙' },
-  mute: { ios: 'speaker.slash.fill', android: 'volume_off', glyph: '🔇' },
-  sound: { ios: 'speaker.wave.2.fill', android: 'volume_up', glyph: '🔊' },
-} satisfies Record<string, { ios: SFSymbol; android: AndroidSymbol; glyph: string }>;
+  close: { ios: 'xmark', android: 'close' },
+  back: { ios: 'chevron.backward', android: 'arrow_back' },
+  chevron: { ios: 'chevron.forward', android: 'chevron_right' },
+  previous: { ios: 'chevron.backward', android: 'chevron_left' },
+  expand: { ios: 'chevron.down', android: 'expand_more' },
+  up: { ios: 'chevron.up', android: 'keyboard_arrow_up' },
+  down: { ios: 'chevron.down', android: 'keyboard_arrow_down' },
+  shuffle: { ios: 'shuffle', android: 'shuffle' },
+  home: { ios: 'house.fill', android: 'home' },
+  shorts: { ios: 'play.rectangle.on.rectangle', android: 'smart_display' },
+  next: { ios: 'forward.end.fill', android: 'skip_next' },
+  replay: { ios: 'arrow.counterclockwise', android: 'replay' },
+  options: { ios: 'slider.horizontal.3', android: 'tune' },
+  rotate: { ios: 'rotate.right', android: 'screen_rotation' },
+  exitFullscreen: {
+    ios: 'arrow.down.right.and.arrow.up.left',
+    android: 'fullscreen_exit',
+  },
+  check: { ios: 'checkmark', android: 'check' },
+  info: { ios: 'info.circle', android: 'info' },
+  add: { ios: 'plus', android: 'add' },
+  grid: { ios: 'square.grid.2x2', android: 'grid_view' },
+  large: { ios: 'rectangle.grid.1x2', android: 'view_agenda' },
+  list: { ios: 'list.bullet', android: 'view_list' },
+  wheel: { ios: 'chevron.up.chevron.down', android: 'unfold_more' },
+  sort: { ios: 'arrow.up.arrow.down', android: 'swap_vert' },
+  show: { ios: 'eye', android: 'visibility' },
+  hide: { ios: 'eye.slash', android: 'visibility_off' },
+  play: { ios: 'play.fill', android: 'play_arrow' },
+  pause: { ios: 'pause.fill', android: 'pause' },
+  fullscreen: { ios: 'arrow.up.left.and.arrow.down.right', android: 'fullscreen' },
+  horizontal: { ios: 'arrow.left.and.right', android: 'swap_horiz' },
+  vertical: { ios: 'arrow.up.and.down', android: 'swap_vert' },
+  video: { ios: 'film', android: 'movie' },
+  comic: { ios: 'book', android: 'menu_book' },
+  remove: { ios: 'xmark.circle.fill', android: 'cancel' },
+  bin: { ios: 'trash', android: 'delete' },
+  restore: { ios: 'arrow.uturn.backward', android: 'undo' },
+  search: { ios: 'magnifyingglass', android: 'search' },
+  refresh: { ios: 'arrow.clockwise', android: 'refresh' },
+  wifiOff: { ios: 'wifi.slash', android: 'wifi_off' },
+  back10: { ios: 'gobackward.10', android: 'replay_10' },
+  fwd10: { ios: 'goforward.10', android: 'forward_10' },
+  settings: { ios: 'gearshape', android: 'settings' },
+  mute: { ios: 'speaker.slash.fill', android: 'volume_off' },
+  sound: { ios: 'speaker.wave.2.fill', android: 'volume_up' },
+} satisfies Record<string, { ios: SFSymbol; android: AndroidSymbol }>;
 
 export type IconName = keyof typeof icons;
 
@@ -37,16 +64,11 @@ export function Icon({ name, size = 'md', color, label }: Props) {
   const tint = color ?? c.text;
   return (
     <SymbolView
-      name={{ ios: i.ios, android: i.android }}
+      name={{ ios: i.ios, android: i.android, web: i.android }}
       size={px}
       tintColor={tint}
       accessibilityLabel={label}
       accessible={!!label}
-      fallback={
-        <Text variant="headline" color={tint} style={{ fontSize: px, lineHeight: px * 1.2 }}>
-          {i.glyph}
-        </Text>
-      }
     />
   );
 }

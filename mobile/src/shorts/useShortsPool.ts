@@ -27,9 +27,11 @@ export function useShortsPool(items: ShortItem[], index: number, active: boolean
   const p2 = useVideoPlayer(null, setup);
   const players = [p0, p1, p2];
   const loaded = useRef<(string | null)[]>([null, null, null]);
+  const playing = useRef<number | null>(null); // the slot in view, for loads that finish after a swipe
 
   useEffect(() => {
     const pool = [p0, p1, p2];
+    playing.current = active ? slotOf(index) : null;
     for (const offset of [0, 1, -1]) {
       const i = index + offset;
       const item = items[i];
@@ -43,7 +45,9 @@ export function useShortsPool(items: ShortItem[], index: number, active: boolean
       if (loaded.current[slot] !== url) {
         loaded.current[slot] = url;
         void player.replaceAsync(authedSource(url)).then(() => {
-          if (offset === 0 && active) player.play();
+          // A browser starts whatever it loads, so the clips waiting off screen must be told not to.
+          if (playing.current === slot) player.play();
+          else player.pause();
         });
       } else if (offset === 0 && active) {
         player.play();

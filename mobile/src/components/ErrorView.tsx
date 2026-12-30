@@ -1,7 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 
 import { ApiError, baseUrl } from '@/api/client';
-import { space, useColors } from '@/theme/theme';
+import { palette, space, useColors } from '@/theme/theme';
 
 import { Button } from './Button';
 import { Icon } from './Icon';
@@ -46,19 +46,20 @@ export function messageFor(error: Error): { title: string; detail: string; offli
   return { title: 'Something went wrong', detail: error.message, offline: false };
 }
 
-export function ErrorView({ error, onRetry }: { error: Error; onRetry?: () => void }) {
-  const c = useColors();
+export function ErrorView({ error, onRetry, dark }: { error: Error; onRetry?: () => void; dark?: boolean }) {
+  const theme = useColors();
+  const c = dark ? palette.dark : theme;
   const { title, detail, offline } = messageFor(error);
   return (
     <View style={styles.center} accessibilityRole="alert">
       <Icon name={offline ? 'wifiOff' : 'refresh'} size="xl" color={c.textMuted} />
-      <Text variant="headline" style={styles.text}>
+      <Text variant="headline" color={c.text} style={styles.text}>
         {title}
       </Text>
-      <Text muted style={styles.text}>
+      <Text color={c.textMuted} style={styles.text}>
         {detail}
       </Text>
-      {onRetry && <Button title="Try again" variant="secondary" onPress={onRetry} />}
+      {onRetry && <Button title="Try again" variant="secondary" onPress={onRetry} dark={dark} />}
     </View>
   );
 }

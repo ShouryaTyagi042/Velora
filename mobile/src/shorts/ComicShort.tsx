@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -8,7 +7,8 @@ import { absolute, type ComicShortItem } from '@/api/shorts';
 import { Button } from '@/components/Button';
 import { Text } from '@/components/Text';
 import { haptic } from '@/haptics';
-import { hitTarget, palette, radius, space } from '@/theme/theme';
+import { openDetails, readComic } from '@/nav';
+import { hitTarget, palette, radius, scrim, space } from '@/theme/theme';
 
 const c = palette.dark;
 const PAGE_MS = 4000;
@@ -61,21 +61,28 @@ export function ComicShort({ item, active, height, topInset, bottomInset }: Prop
           <View key={u} style={[styles.bar, { backgroundColor: i <= page ? c.text : c.progressTrack }]} />
         ))}
       </View>
-      <View style={[styles.bottom, { paddingBottom: bottomInset + space.lg }]} pointerEvents="box-none">
-        <Text variant="title" color={c.text} numberOfLines={2}>
-          {item.title}
-        </Text>
-        <Text variant="caption" color={c.textMuted}>
+      <View
+        style={[styles.bottom, { paddingBottom: bottomInset + space.lg, backgroundImage: scrim.up }]}
+        pointerEvents="box-none">
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${item.title}. Details`}
+          onPress={() => openDetails(item.mediaId)}
+          style={({ pressed }) => [styles.title, { opacity: pressed ? 0.6 : 1 }]}>
+          <Text variant="title" color={c.text} numberOfLines={2}>
+            {item.title}
+          </Text>
+        </Pressable>
+        <Text variant="meta" color={c.textMuted}>
           Pages {item.startPage}–{item.startPage + last}
         </Text>
         <Button
           title="Read from here"
+          icon="comic"
+          dark
           onPress={() => {
             haptic.impact();
-            router.push({
-              pathname: '/reader/[id]',
-              params: { id: item.mediaId, title: item.title, page: String(item.startPage + page) },
-            });
+            readComic(item.mediaId, item.title, item.startPage + page);
           }}
           style={styles.cta}
         />
@@ -90,6 +97,15 @@ const styles = StyleSheet.create({
   zones: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, flexDirection: 'row' },
   bars: { position: 'absolute', left: space.md, right: space.md, flexDirection: 'row', gap: space.xs },
   bar: { flex: 1, height: 3, borderRadius: radius.pill },
-  bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: space.lg, gap: space.xs },
+  bottom: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: space.lg,
+    paddingTop: space.xxl * 2,
+    gap: space.xs,
+  },
+  title: { alignSelf: 'flex-start' },
   cta: { alignSelf: 'flex-start', marginTop: space.sm, minHeight: hitTarget },
 });

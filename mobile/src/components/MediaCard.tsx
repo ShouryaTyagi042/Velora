@@ -1,47 +1,133 @@
-import { router } from 'expo-router';
 import { memo } from 'react';
-import { Pressable, StyleSheet } from 'react-native';
+import { Pressable, StyleSheet, View, type PressableProps } from 'react-native';
 
 import type { Media } from '@/api/media';
+import { formatDuration, plural } from '@/format';
+import { openDetails, playVideo, readComic } from '@/nav';
 import { usePreview } from '@/preview/PreviewProvider';
-import { formatDuration } from '@/format';
-import { space } from '@/theme/theme';
+import { space, useColors } from '@/theme/theme';
 
+import { IconButton } from './IconButton';
 import { Poster } from './Poster';
 import { Text } from './Text';
 
-/** previewKey: needed when the same media can be on screen twice; defaults to its id. */
-type Props = { media: Media; width: number; previewKey?: string };
+type Props = {
+  media: Media;
+  width: number;
+  /** Needed when the same media can be on screen twice; defaults to its id. */
+  previewKey?: string;
+  /** Continue rows: the card goes straight back into the film or comic; details move to a button. */
+  resume?: boolean;
+  /** Whose page this is on: only the others are named. */
+  on?: string;
+};
 
-function MediaCardImpl({ media, width, previewKey = media.id }: Props) {
+/** Where the user is in it when they've started, else who is in it or how long it is. */
+function subtitleFor(m: Media, resume?: boolean, on?: string): string {
+  const p = m.progress;
+  if (p?.completed) return m.kind === 'video' ? 'Watched' : 'Read';
+  if (p?.durationMs && p.positionMs) return `${formatDuration(p.durationMs - p.positionMs, true)} left`;
+  if (p?.pageCount && (resume || (p.page ?? 0) > 1)) return `Page ${p.page ?? 1} of ${p.pageCount}`;
+  if (m.kind === 'comic') return plural(m.comic?.pageCount ?? 0, 'page');
+  const others = m.actors?.map((a) => a.name).filter((n) => n !== on) ?? [];
+  return others.length > 0 ? `${on ? 'With ' : ''}${others.join(', ')}` : '';
+}
+
+/** What a card or a row does and says, whatever it looks like. */
+function useItem({ media, previewKey = media.id, resume, on }: Omit<Props, 'width'>) {
   const preview = usePreview();
-  const subtitle =
-    media.kind === 'video'
-      ? [media.actors?.[0]?.name, media.video && formatDuration(media.video.durationMs)].filter(Boolean).join(' · ') ||
-        'Video'
-      : `${media.comic?.pageCount ?? 0} pages`;
+  const video = media.kind === 'video';
+  const subtitle = subtitleFor(media, resume, on);
+  const open = () => {
+    if (!resume) openDetails(media.id);
+    else if (video) playVideo(media.id);
+    else readComic(media.id, media.title, media.progress?.page);
+  };
+  const spoken = [
+    resume && (video ? 'Resume' : 'Continue reading'),
+    media.title,
+    !resume && (video ? 'video' : 'comic'),
+    subtitle,
+    media.video && !resume && formatDuration(media.video.durationMs),
+    media.unreadable && 'can’t be played',
+  ];
+  const previews = preview && media.video?.hasPreview;
+  return {
+    subtitle,
+    press: {
+      accessibilityRole: 'button',
+      accessibilityLabel: spoken.filter(Boolean).join(', '),
+      accessibilityHint: previews ? 'Press and hold to preview' : undefined,
+      onPress: open,
+      onLongPress: previews ? () => preview.start(media, previewKey) : undefined,
+      delayLongPress: 350,
+    } satisfies PressableProps,
+  };
+}
+
+function MediaCardImpl({ media, width, previewKey = media.id, resume, on }: Props) {
+  const c = useColors();
+  const video = media.kind === 'video';
+  const { subtitle, press } = useItem({ media, previewKey, resume, on });
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${media.title}, ${media.kind === 'video' ? 'video' : 'comic'}`}
-      onPress={() => router.push({ pathname: '/media/[id]', params: { id: media.id } })}
-      onLongPress={preview && media.video?.hasPreview ? () => preview.start(media, previewKey) : undefined}
-      delayLongPress={350}
-      accessibilityHint={media.video?.hasPreview ? 'Press and hold to preview' : undefined}
-      style={({ pressed }) => [{ width, opacity: pressed ? 0.75 : 1 }]}>
-      <Poster media={media} previewKey={previewKey} />
-      <Text variant="headline" numberOfLines={1} style={styles.title}>
-        {media.title}
-      </Text>
-      <Text variant="caption" muted numberOfLines={1}>
-        {subtitle}
-      </Text>
-    </Pressable>
+    <View style={{ width }}>
+      <Pressable {...press} style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}>
+        <Poster media={media} previewKey={previewKey} resume={resume} />
+        <Text variant="label" numberOfLines={2} style={[styles.title, resume && styles.beside]}>
+          {media.title}
+        </Text>
+        {subtitle !== '' && (
+          <Text variant="meta" muted numberOfLines={1} style={styles.subtitle}>
+            {subtitle}
+          </Text>
+        )}
+      </Pressable>
+      {resume && (
+        <View style={[styles.info, { top: (width * (video ? 9 : 3)) / (video ? 16 : 2) }]}>
+          <IconButton
+            icon="info"
+            label={`Details for ${media.title}`}
+            onPress={() => openDetails(media.id)}
+            color={c.textMuted}
+          />
+        </View>
+      )}
+    </View>
   );
 }
 
 export const MediaCard = memo(MediaCardImpl);
 
+/** Width of the picture in a row; a cover is upright, so narrower for about the same height. */
+export const ROW_THUMB = { video: 128, comic: 52 } as const;
+
+/** The same as a line of a list: a small picture, the title beside it. */
+export const MediaRow = memo(function MediaRow({ media, width, on }: Pick<Props, 'media' | 'width' | 'on'>) {
+  const { subtitle, press } = useItem({ media, on });
+  return (
+    <Pressable {...press} style={({ pressed }) => [styles.row, { width, opacity: pressed ? 0.75 : 1 }]}>
+      <View style={{ width: ROW_THUMB[media.kind] }}>
+        <Poster media={media} />
+      </View>
+      <View style={styles.words}>
+        <Text variant="label" numberOfLines={2}>
+          {media.title}
+        </Text>
+        {subtitle !== '' && (
+          <Text variant="meta" muted numberOfLines={1} style={styles.subtitle}>
+            {subtitle}
+          </Text>
+        )}
+      </View>
+    </Pressable>
+  );
+});
+
 const styles = StyleSheet.create({
   title: { marginTop: space.sm },
+  subtitle: { marginTop: 2 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  words: { flex: 1 },
+  beside: { paddingRight: space.xxl },
+  info: { position: 'absolute', right: -space.sm },
 });

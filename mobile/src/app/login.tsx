@@ -1,14 +1,14 @@
-import { useState } from 'react';
+import { useRef, useState, type ComponentRef } from 'react';
 import { KeyboardAvoidingView, Platform, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ApiError, baseUrl } from '@/api/client';
 import { useAuth } from '@/auth/AuthProvider';
 import { Button } from '@/components/Button';
-import { Icon } from '@/components/Icon';
+import { IconButton } from '@/components/IconButton';
 import { Text } from '@/components/Text';
 import { haptic } from '@/haptics';
-import { hitTarget, radius, space, typography, useColors } from '@/theme/theme';
+import { hitTarget, maxWidth, radius, space, typography, useColors } from '@/theme/theme';
 
 export default function Login() {
   const c = useColors();
@@ -18,8 +18,12 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const [reveal, setReveal] = useState(false);
+  const [focused, setFocused] = useState<'username' | 'password'>();
+  const passwordField = useRef<ComponentRef<typeof TextInput>>(null);
 
   const submit = async () => {
+    if (!username.trim() || !password) return;
     setBusy(true);
     setError(undefined);
     try {
@@ -35,20 +39,21 @@ export default function Login() {
     }
   };
 
-  const input = [styles.input, typography.body, { color: c.text, backgroundColor: c.surfaceAlt }];
+  const box = (field: typeof focused) => [
+    styles.input,
+    { backgroundColor: c.surface, borderColor: focused === field ? c.accent : c.surface },
+  ];
+  const text = [typography.body, styles.bare, { color: c.text }];
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       style={[styles.root, { backgroundColor: c.bg, paddingTop: insets.top }]}>
       <View style={styles.form}>
         <View style={styles.brand}>
-          <Icon name="play" size="xl" color={c.accent} />
-          <Text variant="largeTitle" accessibilityRole="header">
+          <Text variant="display" accessibilityRole="header">
             Velora
           </Text>
-          <Text muted style={styles.center}>
-            Sign in to your media server.
-          </Text>
+          <Text muted>Sign in to your media server.</Text>
         </View>
         <TextInput
           value={username}
@@ -60,30 +65,47 @@ export default function Login() {
           textContentType="username"
           autoComplete="username"
           returnKeyType="next"
+          submitBehavior="submit"
+          onSubmitEditing={() => passwordField.current?.focus()}
           accessibilityLabel="Username"
-          style={input}
+          onFocus={() => setFocused('username')}
+          onBlur={() => setFocused(undefined)}
+          style={[box('username'), text]}
         />
-        <TextInput
-          value={password}
-          onChangeText={setPassword}
-          placeholder="Password"
-          placeholderTextColor={c.textMuted}
-          secureTextEntry
-          textContentType="password"
-          autoComplete="password"
-          returnKeyType="go"
-          onSubmitEditing={submit}
-          accessibilityLabel="Password"
-          style={input}
-        />
-        {error && (
-          <Text variant="caption" color={c.danger} accessibilityRole="alert" style={styles.center}>
+        <View style={[box('password'), styles.password]}>
+          <TextInput
+            ref={passwordField}
+            value={password}
+            onChangeText={setPassword}
+            placeholder="Password"
+            placeholderTextColor={c.textMuted}
+            secureTextEntry={!reveal}
+            autoCapitalize="none"
+            autoCorrect={false}
+            textContentType="password"
+            autoComplete="password"
+            returnKeyType="go"
+            onSubmitEditing={submit}
+            accessibilityLabel="Password"
+            onFocus={() => setFocused('password')}
+            onBlur={() => setFocused(undefined)}
+            style={[styles.flex, text]}
+          />
+          <IconButton
+            icon={reveal ? 'hide' : 'show'}
+            label={reveal ? 'Hide password' : 'Show password'}
+            onPress={() => setReveal((r) => !r)}
+            color={c.textMuted}
+          />
+        </View>
+        {!!error && (
+          <Text variant="meta" color={c.danger} accessibilityRole="alert">
             {error}
           </Text>
         )}
         <Button title="Sign in" onPress={submit} busy={busy} disabled={!username.trim() || !password} />
-        <Text variant="caption" muted style={styles.center}>
-          No account? Ask whoever runs the server: velora-admin create-user.
+        <Text variant="meta" muted>
+          No account? Ask whoever runs this server to add you.
         </Text>
       </View>
     </KeyboardAvoidingView>
@@ -92,8 +114,10 @@ export default function Login() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, justifyContent: 'center' },
-  form: { padding: space.xl, gap: space.md },
-  brand: { alignItems: 'center', gap: space.sm, marginBottom: space.xl },
-  center: { textAlign: 'center' },
-  input: { minHeight: hitTarget, borderRadius: radius.md, paddingHorizontal: space.md },
+  form: { padding: space.xl, gap: space.md, width: '100%', maxWidth: maxWidth.form, alignSelf: 'center' },
+  flex: { flex: 1, minHeight: hitTarget },
+  password: { flexDirection: 'row', alignItems: 'center', paddingRight: 0 },
+  brand: { gap: space.xs, marginBottom: space.xl },
+  input: { minHeight: hitTarget + 4, borderRadius: radius.md, borderWidth: 2, paddingHorizontal: space.md },
+  bare: { outlineWidth: 0 }, // the border shows focus, around the whole field
 });

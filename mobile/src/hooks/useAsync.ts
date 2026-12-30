@@ -17,8 +17,8 @@ type Keyed<T> = { key: string; value: Async<T> };
  * "loading" (keeping the old data on screen) without a synchronous setState in the effect.
  */
 export function useAsync<T>(fetcher: (signal: AbortSignal) => Promise<T>, deps: readonly unknown[]) {
-  const [tick, setTick] = useState(0);
-  const key = JSON.stringify([deps, tick]);
+  const [tick, setTick] = useState({ n: 0, asked: false });
+  const key = JSON.stringify([deps, tick.n]);
   const [result, setResult] = useState<Keyed<T>>({ key: '', value: { status: 'loading' } });
   const run = useEffectEvent((signal: AbortSignal) => fetcher(signal));
 
@@ -37,6 +37,9 @@ export function useAsync<T>(fetcher: (signal: AbortSignal) => Promise<T>, deps: 
   }, [key]);
 
   const state: Async<T> = result.key === key ? result.value : { status: 'loading', data: result.value.data };
-  const refetch = useCallback(() => setTick((t) => t + 1), []);
-  return { state, refetch };
+  /** Reload quietly (the screen came back into view, a retry). */
+  const refetch = useCallback(() => setTick((t) => ({ n: t.n + 1, asked: false })), []);
+  /** Reload because the user asked: `refreshing` is true until it lands, so only a pull shows a spinner. */
+  const refresh = useCallback(() => setTick((t) => ({ n: t.n + 1, asked: true })), []);
+  return { state, refetch, refresh, refreshing: tick.asked && state.status === 'loading' };
 }

@@ -1,16 +1,20 @@
 import * as SecureStore from 'expo-secure-store';
+import { Platform } from 'react-native';
 
 /**
  * The session token: in the Keychain/Keystore via SecureStore (never AsyncStorage, which is a
  * plain file), cached in memory so every request doesn't hit the keychain.
+ * SecureStore has no web version: there it lives in sessionStorage, so a reload keeps you signed
+ * in and closing the browser tab forgets it.
  */
 const KEY = 'velora.session';
 let token: string | null = null;
+const web = Platform.OS === 'web';
 let onUnauthorized: (() => void) | null = null;
 
 export async function loadToken(): Promise<string | null> {
   try {
-    token = await SecureStore.getItemAsync(KEY);
+    token = web ? sessionStorage.getItem(KEY) : await SecureStore.getItemAsync(KEY);
   } catch {
     token = null;
   }
@@ -24,7 +28,10 @@ export function getToken(): string | null {
 export async function setToken(t: string | null): Promise<void> {
   token = t;
   try {
-    if (t) await SecureStore.setItemAsync(KEY, t);
+    if (web) {
+      if (t) sessionStorage.setItem(KEY, t);
+      else sessionStorage.removeItem(KEY);
+    } else if (t) await SecureStore.setItemAsync(KEY, t);
     else await SecureStore.deleteItemAsync(KEY);
   } catch {
     // keychain unavailable: the in-memory token still works for this run

@@ -20,6 +20,8 @@ export type Media = {
   unreadable?: boolean;
   /** The signed-in user's progress, when started. */
   progress?: Progress;
+  /** When it was moved to the bin; only set on items from listBin. */
+  binnedAt?: string;
   /** Changes when the source file changes; goes in ?v= so image URLs cache forever. */
   version: string;
 };
@@ -32,14 +34,29 @@ export type VideoMeta = {
   fps: number;
   hasThumbnail: boolean;
   hasPreview: boolean;
+  /** Seek-bar thumbnails; missing until generated. */
+  storyboard?: Storyboard;
 };
 
-export type MediaList = { items: Media[]; nextCursor?: string };
+/** One sheet of frames, left to right, top to bottom: tile i covers i to i+1 intervals. */
+export type Storyboard = {
+  intervalMs: number;
+  count: number;
+  columns: number;
+  rows: number;
+  tileWidth: number;
+  tileHeight: number;
+};
+
+/** `total` counts every page and comes with the first one only. */
+export type MediaList = { items: Media[]; nextCursor?: string; total?: number };
+export type MediaSort = 'title' | 'recent' | 'duration' | 'played';
 export type ListOptions = {
   kind?: MediaKind;
   actor?: string;
+  /** Part of a title or of an actor's name. */
   q?: string;
-  sort?: 'title' | 'recent';
+  sort?: MediaSort;
   limit?: number;
   after?: string;
 };
@@ -54,9 +71,19 @@ export const getMedia = (id: string, r?: RequestOptions) => getJSON<Media>(`/api
 
 export const streamUrl = (id: string) => `${baseUrl}/api/media/${encodeURIComponent(id)}/stream`;
 
-export type ActorCount = { name: string; videoCount: number };
+export type Actor = {
+  name: string;
+  videoCount: number;
+  durationMs: number;
+  /** The video whose thumbnail stands for them; missing until one has a thumbnail. */
+  portrait?: { mediaId: string; version: string };
+};
 
-export const listActors = (r?: RequestOptions) => getJSON<{ items: ActorCount[] }>('/api/actors', r);
+export const portraitUrl = (a: Actor) =>
+  a.portrait &&
+  `${baseUrl}/api/media/${encodeURIComponent(a.portrait.mediaId)}/thumbnail?v=${encodeURIComponent(a.portrait.version)}`;
+
+export const listActors = (r?: RequestOptions) => getJSON<{ items: Actor[] }>('/api/actors', r);
 
 /** Links a manual actor; idempotent. Returns the updated media. */
 export const addActor = (id: string, name: string) =>
@@ -79,7 +106,32 @@ export const pageUrl = (id: string, n: number, version: string) =>
 export const thumbnailUrl = (m: Media) =>
   m.kind === 'video' && !m.video?.hasThumbnail
     ? undefined
-    : `${baseUrl}/api/media/${encodeURIComponent(m.id)}/thumbnail?v=${encodeURIComponent(m.version)}`;
+    : `${baseUrl}/api/${m.binnedAt ? 'bin' : 'media'}/${encodeURIComponent(m.id)}/thumbnail?v=${encodeURIComponent(m.version)}`;
+
+export const storyboardUrl = (m: Media) =>
+  `${baseUrl}/api/media/${encodeURIComponent(m.id)}/storyboard?v=${encodeURIComponent(m.version)}`;
+
+/** Hides a video everywhere but the bin. Nothing on disk changes. */
+export const moveToBin = (id: string) => sendJSON<void>('POST', `/api/media/${encodeURIComponent(id)}/bin`);
+
+export const listBin = (r?: RequestOptions) => getJSON<MediaList>('/api/bin', r);
+
+export const restoreFromBin = (id: string) => sendJSON<void>('POST', `/api/bin/${encodeURIComponent(id)}/restore`);
+
+export type BinDeleteResult = { deleted: string[]; failed: { id: string; message: string }[] };
+
+const DELETE_BATCH = 1000; // the server's limit per request
+
+/** Deletes binned videos' files from the server. There is no way back. */
+export async function deleteForever(ids: string[]): Promise<BinDeleteResult> {
+  const all: BinDeleteResult = { deleted: [], failed: [] };
+  for (let i = 0; i < ids.length; i += DELETE_BATCH) {
+    const r = await sendJSON<BinDeleteResult>('POST', '/api/bin/delete', { ids: ids.slice(i, i + DELETE_BATCH) });
+    all.deleted.push(...r.deleted);
+    all.failed.push(...r.failed);
+  }
+  return all;
+}
 
 export type Progress = {
   positionMs?: number;
