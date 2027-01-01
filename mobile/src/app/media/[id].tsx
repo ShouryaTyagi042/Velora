@@ -61,7 +61,11 @@ function Actors({ m, onChange }: { m: Media; onChange: () => void }) {
   const series = filing === 'series';
   const people = useActors(filing);
   const c = useColors();
+  const gutter = useGutter();
+  const wide = useWide();
   const [open, setOpen] = useState<'edit' | 'cover'>();
+  // On a phone the row runs to the screen's edges, so a name cut off at the right says there's more.
+  const edge = wide ? 0 : gutter;
   return (
     <View style={styles.group}>
       <SectionHeader title={series ? 'Series' : 'Actors'} flush>
@@ -83,11 +87,15 @@ function Actors({ m, onChange }: { m: Media; onChange: () => void }) {
         />
       </SectionHeader>
       {m.actors ? (
-        <View style={styles.people}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={{ marginHorizontal: -edge }}
+          contentContainerStyle={[styles.people, { paddingHorizontal: edge }]}>
           {m.actors.map((a) => (
             <ActorTile key={a.name} filing={filing} tag={a} actor={people.actors?.find((x) => x.name === a.name)} />
           ))}
-        </View>
+        </ScrollView>
       ) : (
         <Text muted>
           {series
@@ -587,7 +595,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   pair: { flexDirection: 'row', gap: space.sm },
   primary: { minHeight: 52 },
-  people: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.md, rowGap: space.md },
+  people: { gap: space.md },
   edit: { paddingHorizontal: space.xs },
   tools: { flexDirection: 'row', justifyContent: 'space-between', maxWidth: maxWidth.form },
   value: { flexShrink: 1, textAlign: 'right' },

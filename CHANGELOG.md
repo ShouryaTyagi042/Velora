@@ -175,6 +175,8 @@ say what to do.
 
 ### Changed
 
+- A video's details page lists its actors, or its series, in one row that scrolls sideways,
+  instead of wrapping them onto several lines.
 - Buttons give a little under the finger and spring back. Shuffle and refresh icons turn once
   around on a press, and play, pause and other icons that change zoom in. Still when Reduce Motion
   is on.

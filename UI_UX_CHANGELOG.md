@@ -9,6 +9,7 @@ Where it disagrees with the sections below, this one is current.
 
 | Change | Why |
 |---|---|
+| Actors and series on a video's page sit in one row that scrolls sideways, running to the screen's edges | Wrapped like tags they piled up and pushed the rest of the page down; a name cut off at the edge shows there's more |
 | Heart and bookmark drawn at their largest size and shown smaller | Stretched past the size they were drawn at, they blurred as they grew |
 | Changing icons spring from smaller instead of zooming in from nothing | The layout button's icon could stay at nothing after a change of layout |
 | Buttons give under the finger and spring back | A press is felt before what it starts has happened |
