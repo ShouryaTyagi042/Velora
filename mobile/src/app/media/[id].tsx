@@ -25,6 +25,7 @@ import { Skeleton } from '@/components/Skeleton';
 import { StackButton } from '@/components/StackButton';
 import { TagLinks } from '@/components/TagLinks';
 import { TagSheet } from '@/components/TagSheet';
+import { Tap } from '@/components/Tap';
 import { Text } from '@/components/Text';
 import { formatBytes, formatDuration, plural } from '@/format';
 import { haptic } from '@/haptics';
@@ -414,13 +415,15 @@ function Film({ m, resume }: Data) {
           />
         </View>
         {!m.unreadable && (
-          <Pressable
+          <Tap
             accessibilityRole="button"
             accessibilityLabel={playText(m, resume)}
             onPress={play}
-            style={({ pressed }) => [styles.play, { backgroundColor: c.primary, opacity: pressed ? 0.75 : 1 }]}>
+            pressedScale={0.86}
+            pressedOpacity={0.85}
+            style={[styles.play, { backgroundColor: c.primary }]}>
             <Icon name="play" size="lg" color={c.primaryText} />
-          </Pressable>
+          </Tap>
         )}
       </View>
       {!wide && <ProgressBar media={m} />}

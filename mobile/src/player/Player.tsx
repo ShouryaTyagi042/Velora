@@ -21,9 +21,11 @@ import { authedSource } from '@/api/client';
 import { storyboardUrl, streamUrl, type Media } from '@/api/media';
 import { authHeaders } from '@/auth/token';
 import { Icon } from '@/components/Icon';
+import { SwapIcon } from '@/components/IconMotion';
 import { IconButton } from '@/components/IconButton';
 import { Scrubber } from '@/components/Scrubber';
 import { Text } from '@/components/Text';
+import { Tap } from '@/components/Tap';
 import { haptic } from '@/haptics';
 import { useKeys } from '@/hooks/useKeys';
 import { formatTime, usePlayerStatus } from '@/hooks/usePlayerStatus';
@@ -309,18 +311,23 @@ export function Player({ media, start, previous, next, onRetry, tuning, onTune, 
                 }}
                 color={c.text}
               />
-              <Pressable
+              <Tap
                 accessibilityRole="button"
                 accessibilityLabel={s.playing ? 'Pause' : 'Play'}
                 aria-busy={s.buffering}
                 onPress={toggle}
-                style={({ pressed }) => [styles.play, { opacity: pressed ? 0.75 : 1 }]}>
+                pressedScale={0.82}
+                pressedOpacity={0.85}
+                style={styles.play}>
                 {s.buffering ? (
                   <ActivityIndicator size="large" color={c.text} accessibilityLabel="Buffering" />
                 ) : (
-                  <Icon name={s.playing ? 'pause' : 'play'} size="xl" color={c.text} />
+                  <SwapIcon
+                    name={s.playing ? 'pause' : 'play'}
+                    render={(n) => <Icon name={n} size="xl" color={c.text} />}
+                  />
                 )}
-              </Pressable>
+              </Tap>
               <IconButton
                 icon="fwd10"
                 size="xl"

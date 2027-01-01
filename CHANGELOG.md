@@ -173,6 +173,9 @@ say what to do.
 
 ### Changed
 
+- Buttons give a little under the finger and spring back. Shuffle and refresh icons turn once
+  around on a press, and play, pause and other icons that change zoom in. Still when Reduce Motion
+  is on.
 - Actors tab: the list is sorted and cut into letters once per change of actors, search or order,
   not on every render, and the letter keys are worked out once per actor rather than per
   comparison. Same order as before.

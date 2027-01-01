@@ -1,8 +1,9 @@
-import { ActivityIndicator, Pressable, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
+import { ActivityIndicator, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 
 import { hitTarget, palette, radius, space, useColors } from '@/theme/theme';
 
 import { Icon, type IconName } from './Icon';
+import { Tap } from './Tap';
 import { Text } from './Text';
 
 type Props = {
@@ -49,7 +50,7 @@ export function Button({
     variant
   ];
   return (
-    <Pressable
+    <Tap
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={accessibilityHint}
@@ -57,11 +58,10 @@ export function Button({
       aria-busy={busy}
       disabled={disabled || busy}
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.base,
-        { backgroundColor: bg, opacity: disabled ? 0.5 : pressed ? 0.75 : 1 },
-        style,
-      ]}>
+      pressedScale={0.96}
+      pressedOpacity={0.8}
+      disabledOpacity={disabled ? 0.5 : 1}
+      style={[styles.base, { backgroundColor: bg }, style]}>
       {busy ? (
         <ActivityIndicator color={fg} />
       ) : (
@@ -72,7 +72,7 @@ export function Button({
           </Text>
         </>
       )}
-    </Pressable>
+    </Tap>
   );
 }
 
