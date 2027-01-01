@@ -7,7 +7,7 @@ import (
 
 func TestClipStarts(t *testing.T) {
 	min := int64(60_000)
-	clips := ClipStarts(100*min, 3, 30_000)
+	clips := ClipStarts(100*min, 3, 30_000, false)
 	if len(clips) != 3 || clips[0].StartMs != 10*min || clips[2].StartMs != 85*min {
 		t.Fatalf("100 min film: %+v", clips)
 	}
@@ -16,20 +16,35 @@ func TestClipStarts(t *testing.T) {
 			t.Errorf("clip past the end: %+v", c)
 		}
 	}
-	if c := ClipStarts(90_000, 3, 30_000); len(c) != 3 || c[2].StartMs+c[2].DurationMs > 90_000 {
+	if c := ClipStarts(90_000, 3, 30_000, false); len(c) != 3 || c[2].StartMs+c[2].DurationMs > 90_000 {
 		t.Errorf("90 s: %+v", c) // 85% would end past the file; clamped
 	}
-	if c := ClipStarts(45_000, 3, 30_000); len(c) != 1 || c[0].StartMs != 0 || c[0].DurationMs != 45_000 {
+	if c := ClipStarts(45_000, 3, 30_000, false); len(c) != 1 || c[0].StartMs != 0 || c[0].DurationMs != 45_000 {
 		t.Errorf("45 s clip = whole file: %+v", c)
 	}
-	if c := ClipStarts(0, 3, 30_000); c != nil {
+	if c := ClipStarts(0, 3, 30_000, false); c != nil {
 		t.Errorf("zero duration: %+v", c)
 	}
-	a, b := ClipStarts(7_777_777, 3, 30_000), ClipStarts(7_777_777, 3, 30_000)
+	a, b := ClipStarts(7_777_777, 3, 30_000, false), ClipStarts(7_777_777, 3, 30_000, false)
 	for i := range a {
 		if a[i] != b[i] {
 			t.Fatal("not deterministic")
 		}
+	}
+}
+
+func TestClipStartsAnime(t *testing.T) {
+	min := int64(60_000)
+	// A 24-minute episode: the first clip starts at 15% (3:36), past a typical opening; the spread still ends at 85%.
+	clips := ClipStarts(24*min, 3, 30_000, true)
+	if len(clips) != 3 || clips[0].StartMs != 24*min*15/100 || clips[2].StartMs != 24*min*85/100 {
+		t.Fatalf("24 min episode: %+v", clips)
+	}
+	if film := ClipStarts(24*min, 3, 30_000, false); film[0].StartMs >= clips[0].StartMs {
+		t.Errorf("anime should start later than a film: film %+v, anime %+v", film[0], clips[0])
+	}
+	if c := ClipStarts(45_000, 3, 30_000, true); len(c) != 1 || c[0].StartMs != 0 {
+		t.Errorf("a short anime video is still one whole clip: %+v", c)
 	}
 }
 

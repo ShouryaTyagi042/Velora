@@ -12,6 +12,11 @@ const (
 	DefaultClipMs     = 30_000
 	DefaultComicPages = 15
 	wholeFileUnderMs  = 60_000 // a video this short is one clip: itself
+	// Where the first clip starts, in percent of the video. An episode's opening song runs to
+	// about 2–3 minutes in, past 10% of a 24-minute episode.
+	filmFromPct  = 10
+	animeFromPct = 15
+	clipsToPct   = 85
 )
 
 // Clip is one planned clip of a video.
@@ -22,9 +27,10 @@ type Clip struct {
 }
 
 // ClipStarts plans k clips of clipMs, spread evenly from 10% to 85% of the film — past cold
-// opens and logos, before the credits. Deterministic: the same file always gets the same clips,
-// so regeneration is idempotent. Short videos get one clip covering the whole file.
-func ClipStarts(durationMs int64, k int, clipMs int64) []Clip {
+// opens and logos, before the credits. An anime episode starts at 15% instead, past its opening.
+// Deterministic: the same file always gets the same clips, so regeneration is idempotent.
+// Short videos get one clip covering the whole file.
+func ClipStarts(durationMs int64, k int, clipMs int64, anime bool) []Clip {
 	if durationMs <= 0 {
 		return nil
 	}
@@ -34,7 +40,11 @@ func ClipStarts(durationMs int64, k int, clipMs int64) []Clip {
 	if k < 1 {
 		k = 1
 	}
-	lo, hi := durationMs*10/100, durationMs*85/100
+	from := int64(filmFromPct)
+	if anime {
+		from = animeFromPct
+	}
+	lo, hi := durationMs*from/100, durationMs*clipsToPct/100
 	hi = min(hi, durationMs-clipMs) // the last clip must fit
 	if hi < lo {
 		lo = max(0, hi)

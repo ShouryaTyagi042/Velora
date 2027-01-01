@@ -37,7 +37,7 @@ func ShortsStage(store ShortsStore, tool ShortTool, mediaDir, cacheDir string, k
 		Process: func(ctx context.Context, p media.PendingVideo) error {
 			src := filepath.Join(mediaDir, filepath.FromSlash(p.RelPath))
 			var made []shorts.Generated
-			for _, c := range shorts.ClipStarts(p.DurationMs, k, clipMs) {
+			for _, c := range shorts.ClipStarts(p.DurationMs, k, clipMs, p.Anime) {
 				rel := ShortPath(p.Fingerprint, c.N)
 				err := tool.Short(ctx, src, filepath.Join(cacheDir, filepath.FromSlash(rel)),
 					time.Duration(c.StartMs)*time.Millisecond, time.Duration(c.DurationMs)*time.Millisecond)

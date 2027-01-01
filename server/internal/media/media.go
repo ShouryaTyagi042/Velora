@@ -107,6 +107,7 @@ type PendingVideo struct {
 	RelPath     string
 	ModTime     time.Time
 	DurationMs  int64 // known for derived-artifact stages (previews, shorts), 0 for extraction
+	Anime       bool  // an episode: its clips start later, past the opening (derived stages only)
 }
 
 // Media is one item in the library. It is flat on purpose (ADR 002): kind-specific

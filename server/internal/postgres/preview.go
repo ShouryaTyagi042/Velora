@@ -19,7 +19,7 @@ func (r *MediaRepo) PendingPreviews(ctx context.Context, limit, maxAttempts int)
 // pendingDerived lists videos whose metadata is current (so duration is known) and that match cond.
 func (r *MediaRepo) pendingDerived(ctx context.Context, cond string, limit, maxAttempts int) ([]media.PendingVideo, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		select m.id, m.fingerprint, m.rel_path, m.mod_time, vm.duration_ms
+		select m.id, m.fingerprint, m.rel_path, m.mod_time, vm.duration_ms, m.anime
 		from media m join video_metadata vm on vm.media_id = m.id
 		where m.kind = 'video' and m.missing_since is null and m.binned_at is null
 		  and vm.extracted_at is not null and vm.source_mod_time = m.mod_time and vm.duration_ms > 0
@@ -36,7 +36,7 @@ func (r *MediaRepo) pendingDerived(ctx context.Context, cond string, limit, maxA
 			p  media.PendingVideo
 			id int64
 		)
-		if err := rows.Scan(&id, &p.Fingerprint, &p.RelPath, &p.ModTime, &p.DurationMs); err != nil {
+		if err := rows.Scan(&id, &p.Fingerprint, &p.RelPath, &p.ModTime, &p.DurationMs, &p.Anime); err != nil {
 			return nil, err
 		}
 		p.ID = strconv.FormatInt(id, 10)

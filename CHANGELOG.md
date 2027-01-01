@@ -62,6 +62,8 @@ say what to do.
   - API: `kind=anime`, and `kind=video,anime` for both, on `/api/media`, `/api/actors`, `/api/shorts`
     and `/api/shorts/actors`; `kind=video` means films only. Anime items are `kind: "video"` with
     `anime: true` and the series in `actors`.
+  - An episode's shorts clips start at 15% of it instead of 10%, past the opening song; they still
+    end by 85%. The long-press preview already starts at 15%.
   - Migration 0020 adds `anime` and `sort_title` to `media` and rebuilds the two title indexes on the
     latter. No row is removed. A library without an `anime` folder looks as before.
 - Video details: "Set as cover", beside the actors, makes the video the one that plays on an actor's
