@@ -151,6 +151,10 @@ func (s *Store) List(ctx context.Context, owner int64, f media.ListFilter) ([]me
 			return cmp.Or(b.SavedAt.Compare(a.SavedAt), cmp.Compare(b.ID, a.ID))
 		}
 	}
+	if f.Reverse && f.Sort != media.SortRandom {
+		forward := order
+		order = func(a, b media.Media) int { return forward(b, a) }
+	}
 	slices.SortFunc(out, order)
 	if f.Sort == media.SortRandom {
 		if f.After != nil {

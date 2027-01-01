@@ -410,30 +410,40 @@ func testPagination(t *testing.T, s Store) {
 		sync(t, s, t0.Add(time.Duration(i)*time.Minute), append(items[:i:i], m)...) // added one by one: distinct added_at
 	}
 	for _, sort := range []media.Sort{media.SortTitle, media.SortRecent, media.SortDuration, media.SortPlayed} {
-		all, _ := s.List(ctx, owner, media.ListFilter{Sort: sort})
-		if len(all) != 8 {
-			t.Fatalf("%s: %d items", sort, len(all))
-		}
-		var paged []media.Media
-		f := media.ListFilter{Sort: sort, Limit: 3}
-		for range 10 {
-			page, err := s.List(ctx, owner, f)
-			if err != nil {
-				t.Fatal(err)
+		for _, reverse := range []bool{false, true} {
+			all, _ := s.List(ctx, owner, media.ListFilter{Sort: sort, Reverse: reverse})
+			if len(all) != 8 {
+				t.Fatalf("%s: %d items", sort, len(all))
 			}
-			paged = append(paged, page...)
-			if len(page) < 3 {
-				break
+			if reverse {
+				forward, _ := s.List(ctx, owner, media.ListFilter{Sort: sort})
+				for i := range all {
+					if all[i].ID != forward[len(forward)-1-i].ID {
+						t.Fatalf("%s reversed: at %d %s, want %s", sort, i, all[i].Title, forward[len(forward)-1-i].Title)
+					}
+				}
 			}
-			c := media.CursorAfter(page[len(page)-1])
-			f.After = &c
-		}
-		if len(paged) != len(all) {
-			t.Fatalf("%s: paged %d items, want %d", sort, len(paged), len(all))
-		}
-		for i := range all {
-			if paged[i].ID != all[i].ID {
-				t.Fatalf("%s: page order differs at %d: %s vs %s", sort, i, paged[i].Title, all[i].Title)
+			var paged []media.Media
+			f := media.ListFilter{Sort: sort, Reverse: reverse, Limit: 3}
+			for range 10 {
+				page, err := s.List(ctx, owner, f)
+				if err != nil {
+					t.Fatal(err)
+				}
+				paged = append(paged, page...)
+				if len(page) < 3 {
+					break
+				}
+				c := media.CursorAfter(page[len(page)-1])
+				f.After = &c
+			}
+			if len(paged) != len(all) {
+				t.Fatalf("%s: paged %d items, want %d", sort, len(paged), len(all))
+			}
+			for i := range all {
+				if paged[i].ID != all[i].ID {
+					t.Fatalf("%s (reverse %v): page order differs at %d: %s vs %s", sort, reverse, i, paged[i].Title, all[i].Title)
+				}
 			}
 		}
 	}

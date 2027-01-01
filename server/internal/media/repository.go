@@ -13,9 +13,12 @@ type ListFilter struct {
 	Tag   string    // "" = any; matches a tag's name, whatever its case
 	List  SavedList // "" = everything, not only what is on one of the owner's lists
 
-	Sort  Sort    // SortTitle (default) or one of the others
-	Limit int     // 0 = no limit
-	After *Cursor // keyset pagination: items strictly after this one in Sort order
+	Sort Sort // SortTitle (default) or one of the others
+	// Reverse turns Sort's order around, the id that breaks ties with it: Z to A, oldest, shortest,
+	// longest ago or first saved first. Ignored by SortRandom.
+	Reverse bool
+	Limit   int     // 0 = no limit
+	After   *Cursor // keyset pagination: items strictly after this one in Sort order
 }
 
 // Sort orders a list.
@@ -29,6 +32,10 @@ const (
 	SortRandom   Sort = "random"   // shuffled anew by every call, so it can't be paged: no After
 	SortSaved    Sort = "saved"    // last put on f.List first, then id descending; needs f.List
 )
+
+// Ascending is the direction s runs in unless reversed: A to Z for titles, newest, longest or
+// latest first for the others.
+func (s Sort) Ascending() bool { return s == SortTitle || s == "" }
 
 // Cursor is the position of the last item of a page. Keyset pagination: "after (title, id)"
 // is an index seek however deep the page, where OFFSET n reads and throws away n rows.

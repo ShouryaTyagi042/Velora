@@ -13,6 +13,9 @@ say what to do.
 
 ### Added
 
+- API: `GET /api/media` takes `order=asc|desc`, which turns any sort but `random` around, the id that
+  breaks ties with it too, so pages follow on either way. Left out, the order is as before: titles A
+  to Z, everything else newest, longest, latest or last saved first. No schema change.
 - Reader: **motion** plays the pages by themselves, one every 1 to 4 seconds as set on a slider, with
   previous and next either side; it stops at the last page and waits while zoomed or scrubbing.
   Down is now one strip of pages as wide as the screen, touching, as in a PDF reader. The

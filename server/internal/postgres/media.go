@@ -210,10 +210,19 @@ func (r *MediaRepo) List(ctx context.Context, owner int64, f media.ListFilter) (
 		}
 		extra = ", " + key
 	}
-	order := ` order by m.sort_title, m.id`
-	if key != "" {
-		order = ` order by ` + key + ` desc, m.id desc`
+	// Title runs A to Z, the rest newest first; Reverse turns either around, id and all.
+	asc := key == ""
+	if key == "" {
+		key = `m.sort_title`
 	}
+	if f.Reverse && f.Sort != media.SortRandom {
+		asc = !asc
+	}
+	dir, after := ` desc`, `<`
+	if asc {
+		dir, after = ``, `>`
+	}
+	order := ` order by ` + key + dir + `, m.id` + dir
 	if f.After != nil {
 		id, err := strconv.ParseInt(f.After.ID, 10, 64)
 		if err != nil {
@@ -234,11 +243,7 @@ func (r *MediaRepo) List(ctx context.Context, owner int64, f media.ListFilter) (
 			last = f.After.Title
 		}
 		args = append(args, last, id)
-		if key != "" {
-			where += ` and (` + key + `, m.id) < ($6, $7)`
-		} else {
-			where += ` and (m.sort_title, m.id) > ($6, $7)`
-		}
+		where += ` and (` + key + `, m.id) ` + after + ` ($6, $7)`
 	}
 	limit := ""
 	if f.Limit > 0 {

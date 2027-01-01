@@ -90,6 +90,13 @@ func (h *mediaHandlers) list(w http.ResponseWriter, r *http.Request) error {
 	default:
 		return validation("sort must be title, recent, duration, played, random or saved")
 	}
+	switch o := q.Get("order"); o {
+	case "":
+	case "asc", "desc":
+		f.Reverse = (o == "asc") != f.Sort.Ascending()
+	default:
+		return validation("order must be asc or desc")
+	}
 	limit := defaultLimit
 	if v := q.Get("limit"); v != "" {
 		n, err := strconv.Atoi(v)
