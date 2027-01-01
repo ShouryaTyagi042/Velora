@@ -8,6 +8,7 @@ import { hitTarget, space, useColors } from '@/theme/theme';
 import { Icon } from './Icon';
 import { Sheet } from './Sheet';
 import { Text } from './Text';
+import { Tick } from './Tick';
 
 export type { SortOrder };
 
@@ -98,7 +99,7 @@ export function SortMenu<T extends string>({ value, options, order, onChange }: 
                       </Text>
                     )}
                   </View>
-                  {on && <Icon name={o.ways ? arrow(shown) : 'check'} color={c.accent} />}
+                  {o.ways ? on && <Icon name={arrow(shown)} color={c.accent} /> : <Tick on={on} />}
                 </Pressable>
               );
             })}

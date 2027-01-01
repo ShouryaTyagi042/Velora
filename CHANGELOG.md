@@ -179,6 +179,8 @@ say what to do.
 - Favourite fills its heart from the middle, grows and throws out a ring; Watch later fills its
   bookmark from the top while it shakes. A saved badge on a card springs in when it is added.
   Still when Reduce Motion is on.
+- Ticks: a chosen row in a sheet or list shows a filled, circled tick that springs in, and a box to
+  tick (tags, names) shows an empty circle until it is ticked. The small ticks on pictures are bold.
 - Actors tab: the list is sorted and cut into letters once per change of actors, search or order,
   not on every render, and the letter keys are worked out once per actor rather than per
   comparison. Same order as before.

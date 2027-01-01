@@ -27,6 +27,8 @@ const icons = {
     android: 'fullscreen_exit',
   },
   check: { ios: 'checkmark', android: 'check' },
+  ticked: { ios: 'checkmark.circle.fill', android: 'check_circle' },
+  unticked: { ios: 'circle', android: 'radio_button_unchecked' },
   info: { ios: 'info.circle', android: 'info' },
   add: { ios: 'plus', android: 'add' },
   grid: { ios: 'square.grid.2x2', android: 'grid_view' },
@@ -67,6 +69,9 @@ const icons = {
 
 export type IconName = keyof typeof icons;
 
+/** A thin tick is lost at small sizes and on pictures. */
+const BOLD = new Set<IconName>(['check']);
+
 type Props = { name: IconName; size?: keyof typeof iconSize; color?: string; label?: string };
 
 export function Icon({ name, size = 'md', color, label }: Props) {
@@ -79,6 +84,7 @@ export function Icon({ name, size = 'md', color, label }: Props) {
       name={{ ios: i.ios, android: i.android, web: i.android }}
       size={px}
       tintColor={tint}
+      weight={BOLD.has(name) ? 'bold' : undefined}
       accessibilityLabel={label}
       accessible={!!label}
     />

@@ -7,8 +7,8 @@ import { radius, space, type Colors } from '@/theme/theme';
 
 import { ActorPortrait } from './ActorPortrait';
 import { messageFor } from './ErrorView';
-import { Icon } from './Icon';
 import { Text } from './Text';
+import { Tick } from './Tick';
 
 type Props = {
   /** Who is in the video. */
@@ -75,7 +75,7 @@ export function ActorChoices({ actors, people, c, onChoose, isDone, doneText }: 
                 </Text>
               )}
             </View>
-            {set && <Icon name="check" color={c.accent} />}
+            <Tick on={!!set} />
           </Pressable>
         );
       })}

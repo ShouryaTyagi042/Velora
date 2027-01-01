@@ -12,6 +12,7 @@ import { Loading } from './Loading';
 import { SearchInput } from './SearchInput';
 import { Sheet } from './Sheet';
 import { Text } from './Text';
+import { Tick } from './Tick';
 
 export type Choice = {
   name: string;
@@ -162,7 +163,7 @@ export function NamePicker({
                 </Text>
               )}
             </View>
-            {x.on && <Icon name="check" color={x.locked ? c.textFaint : c.accent} />}
+            <Tick box on={x.on} color={x.locked ? c.textFaint : undefined} />
           </Pressable>
         )}
       />

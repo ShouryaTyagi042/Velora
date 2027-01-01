@@ -6,6 +6,7 @@ import { hitTarget, space, useColors } from '@/theme/theme';
 import { Icon, type IconName } from './Icon';
 import { Sheet } from './Sheet';
 import { Text } from './Text';
+import { Tick } from './Tick';
 
 export type Option<T extends string> = { value: T; label: string; icon?: IconName };
 
@@ -41,7 +42,7 @@ export function OptionSheet<T extends string>({ title, value, options, onChange,
               <Text variant="label" muted={!on} style={styles.flex}>
                 {o.label}
               </Text>
-              {on && <Icon name="check" color={c.accent} />}
+              <Tick on={on} />
             </Pressable>
           );
         })}

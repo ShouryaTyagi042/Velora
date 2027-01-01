@@ -2,8 +2,8 @@ import type { AudioTrack, SubtitleTrack, VideoPlayer } from 'expo-video';
 import { useState } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
-import { Icon } from '@/components/Icon';
 import { Text } from '@/components/Text';
+import { Tick } from '@/components/Tick';
 import { haptic } from '@/haptics';
 import { hitTarget, palette, radius, space } from '@/theme/theme';
 
@@ -36,7 +36,7 @@ function Choice({ label, selected, onPress }: { label: string; selected: boolean
       <Text color={c.text} style={styles.flex} numberOfLines={1}>
         {label}
       </Text>
-      {selected && <Icon name="check" size="sm" color={c.accent} />}
+      <Tick on={selected} size="sm" color={c.accent} />
     </Pressable>
   );
 }
