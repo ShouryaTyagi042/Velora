@@ -1,6 +1,14 @@
 import { router } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { RefreshControl, ScrollView, StatusBar, StyleSheet, useWindowDimensions, View } from 'react-native';
+import Animated, {
+  Easing,
+  FadeInLeft,
+  FadeInRight,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 
 import {
   getContinue,
@@ -24,7 +32,7 @@ import { HomeBar, useHomeBarHeight } from '@/home/HomeBar';
 import { useFeatured } from '@/home/useFeatured';
 import { TagsPage } from '@/home/TagsPage';
 import { newest, useSomeActors } from '@/home/useSomeActors';
-import type { HomeView } from '@/home/views';
+import { HOME_VIEWS, type HomeView } from '@/home/views';
 import { useActive } from '@/hooks/useActive';
 import { useActorClips } from '@/hooks/useActorClips';
 import { useAsync } from '@/hooks/useAsync';
@@ -34,7 +42,7 @@ import { LiveScreen, useLive } from '@/live/Live';
 import { useMarks } from '@/marks';
 import { usePreview } from '@/preview/PreviewProvider';
 import { openActors } from '@/nav';
-import { space, useColors, useGutter, useTabInset } from '@/theme/theme';
+import { motion, space, useColors, useGutter, useReduceMotion, useTabInset } from '@/theme/theme';
 
 const RECENT = 12;
 
@@ -48,22 +56,50 @@ const saved = (list: ListOptions['list'], kind: ListKind, signal: AbortSignal): 
     () => [],
   );
 
+/** Which way the tabs were moved along, so a page comes in from the side it is on. */
+const place = (v: HomeView) => HOME_VIEWS.findIndex((x) => x.value === v);
+const SHIFT = 24;
+
 /** Home itself, kept as it was left while one of the user's own collections is in front of it. */
 export default function Home() {
   const c = useColors();
-  const [view, setView] = useState<HomeView>('home');
+  const reduce = useReduceMotion();
+  const [{ view, from }, setViews] = useState<{ view: HomeView; from: HomeView }>({ view: 'home', from: 'home' });
   const home = view === 'home';
+  // Home stays mounted while hidden; it fades back in from the left, where its tab is.
+  const back = useSharedValue(1);
+  const look = useAnimatedStyle(() => ({
+    opacity: back.get(),
+    transform: [{ translateX: (back.get() - 1) * SHIFT }],
+  }));
+  const onView = (to: HomeView) => {
+    if (to === view) return;
+    if (view === 'home') back.set(0);
+    setViews({ view: to, from: view });
+  };
+  useEffect(() => {
+    if (home) back.set(withTiming(1, { duration: reduce ? 0 : motion.normal, easing: Easing.out(Easing.cubic) }));
+  }, [home, back, reduce]);
+  const enter = (place(view) > place(from) ? FadeInRight : FadeInLeft)
+    .duration(motion.normal)
+    .easing(Easing.out(Easing.cubic));
   return (
     <View style={[styles.page, { backgroundColor: c.bg }]}>
-      <View style={home ? styles.page : styles.hidden}>
+      <Animated.View style={[home ? styles.page : styles.hidden, look]}>
         <LiveScreen shown={home}>
-          <HomeScreen shown={home} onView={setView} />
+          <HomeScreen shown={home} view={view} onView={onView} />
         </LiveScreen>
-      </View>
+      </Animated.View>
       {!home && (
-        <LiveScreen key={view}>
-          <Own view={view} onView={setView} />
-        </LiveScreen>
+        <>
+          <Animated.View key={view} style={styles.page} entering={reduce ? undefined : enter}>
+            <LiveScreen>
+              <Own view={view} onView={onView} />
+            </LiveScreen>
+          </Animated.View>
+          {/* Outside the page that changes, so the line can slide from tab to tab. */}
+          <HomeBar solid view={view} from={from} onView={onView} />
+        </>
       )}
     </View>
   );
@@ -90,12 +126,11 @@ function Own({ view, onView }: { view: Exclude<HomeView, 'home'>; onView: (v: Ho
           }
         />
       )}
-      <HomeBar solid view={view} onView={onView} />
     </View>
   );
 }
 
-function HomeScreen({ shown, onView }: { shown: boolean; onView: (v: HomeView) => void }) {
+function HomeScreen({ shown, view, onView }: { shown: boolean; view: HomeView; onView: (v: HomeView) => void }) {
   const c = useColors();
   const folder = useMediaFolder();
   const gutter = useGutter();
@@ -331,7 +366,7 @@ function HomeScreen({ shown, onView }: { shown: boolean; onView: (v: HomeView) =
     <View style={[styles.page, { backgroundColor: c.bg }]}>
       {active && !solid && <StatusBar barStyle="light-content" />}
       {body}
-      <HomeBar solid={solid} view="home" onView={onView} onRefresh={refresh} />
+      <HomeBar solid={solid} view={view} onView={onView} onRefresh={refresh} />
     </View>
   );
 }

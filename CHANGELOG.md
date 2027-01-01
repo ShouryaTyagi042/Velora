@@ -181,6 +181,8 @@ say what to do.
   Still when Reduce Motion is on.
 - Ticks: a chosen row in a sheet or list shows a filled, circled tick that springs in, and a box to
   tick (tags, names) shows an empty circle until it is ticked. The small ticks on pictures are bold.
+- Tabs: the line under the current tab slides to the next one. On Home it also slides between For
+  you, Favourites, Watch later and Tags, and the page comes in from the side its tab is on.
 - Actors tab: the list is sorted and cut into letters once per change of actors, search or order,
   not on every render, and the letter keys are worked out once per actor rather than per
   comparison. Same order as before.

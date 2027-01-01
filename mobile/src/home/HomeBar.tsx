@@ -23,6 +23,8 @@ type Props = {
   /** On a bar of its own; otherwise straight on the film. */
   solid: boolean;
   view: HomeView;
+  /** Where the line comes from when the bar first shows. */
+  from?: HomeView;
   onView: (v: HomeView) => void;
   onRefresh?: () => void;
 };
@@ -31,7 +33,7 @@ type Props = {
  * The parts of Home, and Settings. One set of buttons throughout, so a press or a screen reader's
  * place is never lost.
  */
-export function HomeBar({ solid, view, onView, onRefresh }: Props) {
+export function HomeBar({ solid, view, from, onView, onRefresh }: Props) {
   const c = useColors();
   const gutter = useGutter();
   const insets = useSafeAreaInsets();
@@ -56,7 +58,13 @@ export function HomeBar({ solid, view, onView, onRefresh }: Props) {
         pointerEvents={solid ? 'auto' : 'none'}
       />
       <View style={styles.tabs} pointerEvents="box-none">
-        <TextTabs tabs={HOME_VIEWS} value={view} onChange={onView} color={solid ? undefined : palette.dark.text} />
+        <TextTabs
+          tabs={HOME_VIEWS}
+          value={view}
+          from={from}
+          onChange={onView}
+          color={solid ? undefined : palette.dark.text}
+        />
       </View>
       {/* A browser has no pull to refresh. */}
       {Platform.OS === 'web' && onRefresh && (
