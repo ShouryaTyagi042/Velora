@@ -5,6 +5,7 @@ import { StyleSheet, View, type ViewStyle } from 'react-native';
 import { authedSource } from '@/api/client';
 import { thumbnailUrl, type Media } from '@/api/media';
 import { formatTime } from '@/hooks/usePlayerStatus';
+import { useMarks } from '@/marks';
 import { PreviewOverlay } from '@/preview/PreviewProvider';
 import { motion, palette, radius, scrim, space, useColors, useReduceMotion } from '@/theme/theme';
 
@@ -23,6 +24,7 @@ export function Poster({
   resume,
   live,
   words,
+  saved,
 }: {
   media: Media;
   style?: ViewStyle;
@@ -34,9 +36,15 @@ export function Poster({
   live?: boolean;
   /** Say what it is on the picture itself, instead of only its length. */
   words?: { title: string; detail?: string };
+  /** Show whether it is on Favourites and Watch later, in the top corner. */
+  saved?: boolean;
 }) {
   const c = useColors();
   const reduce = useReduceMotion();
+  // What this session changed wins over what the list said when it loaded.
+  const mark = useMarks().get(media.id);
+  const favorite = saved && (mark?.favorite ?? !!media.favorite);
+  const later = saved && (mark?.watchLater ?? !!media.watchLater);
   const uri = thumbnailUrl(media);
   const [failed, setFailed] = useState<string>();
   const aspect = media.kind === 'video' ? 16 / 9 : 2 / 3;
@@ -86,6 +94,20 @@ export function Poster({
           <Icon name="play" color={palette.dark.text} />
         </View>
       )}
+      {(favorite || later) && (
+        <View style={styles.saved} pointerEvents="none">
+          {favorite && (
+            <View style={styles.mark}>
+              <Icon name="favoriteOn" size="sm" color={palette.dark.text} label="Favourite" />
+            </View>
+          )}
+          {later && (
+            <View style={styles.mark}>
+              <Icon name="laterOn" size="sm" color={palette.dark.text} label="Watch later" />
+            </View>
+          )}
+        </View>
+      )}
       {!large && media.progress?.completed && (
         <View style={[styles.badge, styles.done]}>
           <Icon name="check" size="sm" color={palette.dark.text} />
@@ -121,6 +143,8 @@ const styles = StyleSheet.create({
   },
   badge: { position: 'absolute', right: 6, borderRadius: radius.sm, backgroundColor: scrim.badge },
   done: { top: 6, padding: space.xs },
+  saved: { position: 'absolute', top: 6, left: 6, flexDirection: 'row', gap: space.xs },
+  mark: { borderRadius: radius.sm, backgroundColor: scrim.badge, padding: space.xs },
   length: { bottom: 6, paddingHorizontal: 5, paddingVertical: 1 },
   tabular: { fontVariant: ['tabular-nums'] },
 });

@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, View, type PressableProps } from 'react-native';
 import type { Media } from '@/api/media';
 import { formatDuration, plural } from '@/format';
 import { haptic } from '@/haptics';
+import { useMarks } from '@/marks';
 import { openDetails, playVideo, readComic } from '@/nav';
 import { usePreview } from '@/preview/PreviewProvider';
 import { space, useColors } from '@/theme/theme';
@@ -42,6 +43,7 @@ function subtitleFor(m: Media, resume?: boolean, on?: string): string {
 /** What a card or a row does and says, whatever it looks like. */
 function useItem({ media, previewKey = media.id, resume, on }: Omit<Props, 'width' | 'live' | 'large'>) {
   const preview = usePreview();
+  const mark = useMarks().get(media.id);
   const video = media.kind === 'video';
   const subtitle = subtitleFor(media, resume, on);
   const open = () => {
@@ -56,6 +58,8 @@ function useItem({ media, previewKey = media.id, resume, on }: Omit<Props, 'widt
     subtitle,
     media.video && !resume && formatDuration(media.video.durationMs),
     media.unreadable && 'can’t be played',
+    (mark?.favorite ?? media.favorite) && 'in Favourites',
+    (mark?.watchLater ?? media.watchLater) && 'in Watch later',
   ];
   const previews = preview && media.video?.hasPreview;
   // A comic has no montage: held, its pages turn large over the screen instead.
@@ -95,6 +99,7 @@ function MediaCardImpl({ media, width, previewKey = media.id, resume, on, live, 
           previewKey={previewKey}
           resume={resume}
           live={live}
+          saved
           words={large ? { title: media.title, detail: subtitle } : undefined}
         />
         {!large && (
