@@ -3,7 +3,10 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { authedSource } from '@/api/client';
+import { shuffledComicPages } from '@/api/comicPages';
+import { getPages, pageUrl } from '@/api/media';
 import { absolute, type ComicShortItem } from '@/api/shorts';
+import { authHeaders } from '@/auth/token';
 import { Button } from '@/components/Button';
 import { Text } from '@/components/Text';
 import { haptic } from '@/haptics';
@@ -15,6 +18,8 @@ import { Rail, RAIL_SPACE } from './Rail';
 const c = palette.dark;
 /** Fifteen pages in about the 30 seconds of a film's clip. */
 const PAGE_MS = 2000;
+/** How many pages the server gives a comic that has more. */
+const SHORT_PAGES = 15;
 
 type Props = { item: ComicShortItem; active: boolean; height: number; topInset: number; bottomInset: number };
 
@@ -22,8 +27,35 @@ type Props = { item: ComicShortItem; active: boolean; height: number; topInset: 
 export function ComicShort({ item, active, height, topInset, bottomInset }: Props) {
   const [page, setPage] = useState(0);
   const [held, setHeld] = useState(false);
-  const last = item.pageUrls.length - 1;
-  const numberOf = (i: number) => item.pages?.[i] ?? item.startPage + i;
+  // Pages picked here instead of the server's, after a shuffle.
+  const [picked, setPicked] = useState<number[]>();
+  const [busy, setBusy] = useState(false);
+  const urls = picked
+    ? picked.map((n) => pageUrl(item.mediaId, n, item.version))
+    : item.pageUrls.map((u) => absolute(u));
+  const last = urls.length - 1;
+  const numberOf = (i: number) => picked?.[i] ?? item.pages?.[i] ?? item.startPage + i;
+  // A comic shown whole has no other pages to show.
+  const shuffles = item.pageUrls.length >= SHORT_PAGES;
+  const shuffle = async () => {
+    haptic.tap();
+    setBusy(true);
+    try {
+      const { pageCount } = await getPages(item.mediaId);
+      const next = shuffledComicPages(pageCount, item.pageUrls.length);
+      // The first two ready before they show, as the feed does for the next comic.
+      await Image.prefetch(
+        next.slice(0, 2).map((n) => pageUrl(item.mediaId, n, item.version)),
+        { cachePolicy: 'disk', headers: authHeaders() },
+      ).catch(() => {});
+      setPicked(next);
+      setPage(0);
+    } catch {
+      // Left as it was: the pages showing are still good, and the button can be pressed again.
+    } finally {
+      setBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (!active || held || page >= last) return;
@@ -39,7 +71,7 @@ export function ComicShort({ item, active, height, topInset, bottomInset }: Prop
   return (
     <View style={[styles.root, { height }]}>
       <Image
-        source={authedSource(absolute(item.pageUrls[page]))}
+        source={authedSource(urls[page])}
         style={StyleSheet.absoluteFill}
         contentFit="contain"
         cachePolicy="disk"
@@ -61,7 +93,7 @@ export function ComicShort({ item, active, height, topInset, bottomInset }: Prop
         ))}
       </View>
       <View style={[styles.bars, { top: topInset + space.sm }]} pointerEvents="none">
-        {item.pageUrls.map((u, i) => (
+        {urls.map((u, i) => (
           <View key={u} style={[styles.bar, { backgroundColor: i <= page ? c.text : c.progressTrack }]} />
         ))}
       </View>
@@ -91,7 +123,11 @@ export function ComicShort({ item, active, height, topInset, bottomInset }: Prop
           style={styles.cta}
         />
       </View>
-      <Rail item={item} bottom={bottomInset + space.lg} />
+      <Rail
+        item={item}
+        bottom={bottomInset + space.lg}
+        shuffle={shuffles ? { onPress: () => void shuffle(), busy } : undefined}
+      />
     </View>
   );
 }

@@ -15,6 +15,9 @@ say what to do.
 
 - Shorts: All, Videos, Anime and Comics along the top, to see one kind only; the choice is kept.
   Anime shows once there is some. Uses the `kind` that `/api/shorts` already takes.
+- Comic shorts: "Pages" on the right shows other pages of the same comic, picked at random in the
+  same shape, from its first, middle and last thirds. Comic pages aren't cut ahead of time as clips
+  are, so any pick is there at once. Hidden for a comic short enough to be shown whole.
 - Player: a back button beside Next. A few seconds into a film it starts it again; at its start it
   goes to the film before by the same actor, or the episode before. `p` on a keyboard.
 - Cards show a heart and a bookmark in the top corner when the item is on Favourites or Watch later,

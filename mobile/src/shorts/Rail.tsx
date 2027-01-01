@@ -19,10 +19,12 @@ type Props = {
   bottom: number;
   /** Films have sound. */
   sound?: { muted: boolean; onToggle: () => void };
+  /** Comics: other pages of the same comic. */
+  shuffle?: { onPress: () => void; busy: boolean };
 };
 
 /** What can be done with a short without leaving it, down the right side where the thumb is. */
-export function Rail({ item, bottom, sound }: Props) {
+export function Rail({ item, bottom, sound, shuffle }: Props) {
   const [tagging, setTagging] = useState(false);
   const target = { id: item.mediaId, kind: item.kind, favorite: item.favorite, watchLater: item.watchLater };
   return (
@@ -37,6 +39,15 @@ export function Rail({ item, bottom, sound }: Props) {
           label={sound.muted ? 'Turn sound on' : 'Turn sound off'}
           color={c.text}
           onPress={sound.onToggle}
+        />
+      )}
+      {shuffle && (
+        <StackButton
+          icon="shuffle"
+          text="Pages"
+          label="Show other pages of this comic"
+          color={shuffle.busy ? c.textMuted : c.text}
+          onPress={shuffle.busy ? () => {} : shuffle.onPress}
         />
       )}
       <StackButton icon="info" text="Details" color={c.text} onPress={() => openDetails(item.mediaId)} />
