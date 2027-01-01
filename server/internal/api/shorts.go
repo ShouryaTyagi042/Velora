@@ -40,6 +40,7 @@ type shortItem struct {
 	StartMs      int64    `json:"startMs,omitempty"`
 	DurationMs   int64    `json:"durationMs,omitempty"`
 	StartPage    int      `json:"startPage,omitempty"`
+	Pages        []int    `json:"pages,omitempty"` // the page each of pageUrls is, in order
 	PageCount    int      `json:"pageCount,omitempty"`
 	PageURLs     []string `json:"pageUrls,omitempty"`
 	Actors       []string `json:"actors,omitempty"`
@@ -111,9 +112,12 @@ func (h *shortsHandlers) feed(w http.ResponseWriter, r *http.Request) error {
 			Actors: it.Actors, Favorite: it.Favorite, WatchLater: it.WatchLater, Anime: it.Anime,
 			ThumbnailURL: fmt.Sprintf("/api/media/%s/thumbnail?v=%s", it.MediaID, it.Version)}
 		if it.Kind == "comic" {
-			start, n := shorts.ComicRun(seed, it.MediaID, it.PageCount, shorts.DefaultComicRun)
-			si.StartPage, si.PageCount = start, n
-			for p := start; p < start+n; p++ {
+			si.Pages = shorts.ComicPages(seed, it.MediaID, it.PageCount, shorts.DefaultComicPages)
+			if len(si.Pages) == 0 {
+				continue
+			}
+			si.StartPage, si.PageCount = si.Pages[0], len(si.Pages)
+			for _, p := range si.Pages {
 				si.PageURLs = append(si.PageURLs, fmt.Sprintf("/api/media/%s/pages/%d?v=%s", it.MediaID, p, it.Version))
 			}
 		} else {

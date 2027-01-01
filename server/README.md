@@ -234,7 +234,7 @@ needs `Authorization: Bearer <token>` — media URLs (stream, pages, thumbnails)
 | `GET /api/bin/{id}/thumbnail?v=` | the thumbnail of a binned video |
 | `POST /api/bin/{id}/restore` | `204`; idempotent |
 | `POST /api/bin/delete` `{"ids":[…]}` | **deletes the files**; `{"deleted":[id],"failed":[{"id","message"}]}`; only items already in the caller's bin |
-| `GET /api/shorts?kind=&seed=&cursor=&limit=` | `{"seed","items","nextCursor"}`: a seeded shuffle of video clips (`clipUrl`, `startMs`) and comic page runs (`pageUrls`); no seed = new shuffle; `kind` as for `/api/media` |
+| `GET /api/shorts?kind=&seed=&cursor=&limit=` | `{"seed","items","nextCursor"}`: a seeded shuffle of video clips (`clipUrl`, `startMs`) and comic pages from the start, middle and end (`pageUrls`, with `pages` their numbers); no seed = new shuffle; `kind` as for `/api/media` |
 | `GET /api/shorts/actors` | `{"items":[{"name","clipUrls"}]}`: per actor, the middle clip of up to 6 of their films, picked at random each time; actors without clips are left out; `kind=anime` for series |
 | `GET /api/shorts/{id}/{n}.mp4?v=` | one clip (720p, AAC, ranges, immutable) |
 | `GET /api/actors` | `{"items":[{"name","videoCount","durationMs","addedAt","portrait":{"mediaId","version"}}]}`; `addedAt` is when their first video was added; `portrait` is the video whose thumbnail stands for the actor (fewest actors, then added first), absent until one has a thumbnail; `kind=anime` lists series instead, and the other actor endpoints take a series' name |

@@ -1,6 +1,9 @@
 package shorts
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+)
 
 func TestClipStarts(t *testing.T) {
 	min := int64(60_000)
@@ -30,29 +33,48 @@ func TestClipStarts(t *testing.T) {
 	}
 }
 
-func TestComicRun(t *testing.T) {
+func TestComicPages(t *testing.T) {
 	for _, seed := range []string{"a", "b", "c", "d", "e"} {
-		start, n := ComicRun(seed, "7", 40, 6)
-		if n != 6 || start < 2 || start+n-1 > 40 {
-			t.Errorf("seed %s: start %d len %d", seed, start, n)
+		p := ComicPages(seed, "7", 100, 15)
+		if len(p) != 15 || p[0] != 2 || p[14] != 90 {
+			t.Errorf("seed %s: %v", seed, p)
 		}
-		if s2, _ := ComicRun(seed, "7", 40, 6); s2 != start {
+		for i := 1; i < len(p); i++ {
+			if p[i] <= p[i-1] {
+				t.Errorf("seed %s: not in order: %v", seed, p)
+			}
+		}
+		// Start run 2-4, middle run of 9 around 40-60%, end run 88-90.
+		if p[3] < 40-5 || p[11] > 60+5 || p[12] != 88 {
+			t.Errorf("seed %s: runs misplaced: %v", seed, p)
+		}
+		if q := ComicPages(seed, "7", 100, 15); fmt.Sprint(q) != fmt.Sprint(p) {
 			t.Error("not deterministic")
 		}
 	}
-	if s, n := ComicRun("x", "1", 4, 6); s != 1 || n != 4 {
-		t.Errorf("short comic: %d %d", s, n)
+	if p := ComicPages("x", "1", 4, 15); fmt.Sprint(p) != "[1 2 3 4]" {
+		t.Errorf("short comic: %v", p)
 	}
-	if s, n := ComicRun("x", "1", 7, 6); s != 2 || n != 6 {
-		t.Errorf("7 pages: %d %d", s, n)
+	if p := ComicPages("x", "1", 16, 15); fmt.Sprint(p) != "[2 3 4 5 6 7 8 9 10 11 12 13 14 15 16]" {
+		t.Errorf("16 pages: %v", p)
+	}
+	for pc := 16; pc < 60; pc++ {
+		p := ComicPages("s", "1", pc, 15)
+		if len(p) != 15 || p[0] < 2 || p[14] > pc {
+			t.Fatalf("%d pages: %v", pc, p)
+		}
+		for i := 1; i < len(p); i++ {
+			if p[i] <= p[i-1] {
+				t.Fatalf("%d pages: overlap %v", pc, p)
+			}
+		}
 	}
 	seen := map[int]bool{}
 	for _, seed := range []string{"1", "2", "3", "4", "5", "6", "7", "8"} {
-		s, _ := ComicRun(seed, "9", 100, 6)
-		seen[s] = true
+		seen[ComicPages(seed, "9", 200, 15)[3]] = true
 	}
 	if len(seen) < 4 {
-		t.Errorf("seeds barely change the run: %v", seen)
+		t.Errorf("seeds barely move the middle: %v", seen)
 	}
 }
 

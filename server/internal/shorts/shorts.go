@@ -8,10 +8,10 @@ import (
 )
 
 const (
-	DefaultClips     = 3
-	DefaultClipMs    = 30_000
-	DefaultComicRun  = 6
-	wholeFileUnderMs = 60_000 // a video this short is one clip: itself
+	DefaultClips      = 3
+	DefaultClipMs     = 30_000
+	DefaultComicPages = 15
+	wholeFileUnderMs  = 60_000 // a video this short is one clip: itself
 )
 
 // Clip is one planned clip of a video.
@@ -64,25 +64,41 @@ func PickClip(seed, mediaID string, clips int) int {
 	return int(Hash(seed, mediaID) % uint64(clips))
 }
 
-// ComicRun picks the first page (1-based) and length of a comic short: `run` consecutive pages
-// from a seeded position, skipping the cover when the comic is long enough to.
-func ComicRun(seed, mediaID string, pageCount, run int) (start, length int) {
+// ComicPages picks the pages (1-based, in order) of a comic short, as a film's clips are picked:
+// three runs of consecutive pages, from the start, the middle and the end, the middle run twice
+// as long as each of the others. The start run opens after the cover; the end run stops at 90%,
+// before the back matter; the middle run sits between 40% and 60%, moved by the seed so each
+// session shows a different part. A comic of n pages or fewer is shown whole.
+func ComicPages(seed, mediaID string, pageCount, n int) []int {
 	if pageCount <= 0 {
-		return 0, 0
+		return nil
 	}
-	if run <= 0 {
-		run = DefaultComicRun
+	if n <= 0 {
+		n = DefaultComicPages
 	}
-	if pageCount <= run {
-		return 1, pageCount
+	if pageCount <= n {
+		return pageRun(1, pageCount)
 	}
-	first := 2 // skip the cover
-	last := pageCount - run + 1
-	if last < first {
-		return 1, run
-	}
-	return first + int(Hash(seed, "comic:"+mediaID)%uint64(last-first+1)), run
+	s, e := n/4, n/4
+	m := n - s - e
+	endLast := clampInt((pageCount*9+5)/10, s+1+m+e, pageCount)
+	// The middle run's centre, 40% to 60% of the way through.
+	centre := pageCount * (40 + int(Hash(seed, "comic:"+mediaID)%21)) / 100
+	midFirst := clampInt(centre-m/2, s+2, endLast-e-m+1)
+	pages := pageRun(2, s)
+	pages = append(pages, pageRun(midFirst, m)...)
+	return append(pages, pageRun(endLast-e+1, e)...)
 }
+
+func pageRun(first, n int) []int {
+	p := make([]int, n)
+	for i := range p {
+		p[i] = first + i
+	}
+	return p
+}
+
+func clampInt(v, lo, hi int) int { return max(lo, min(v, hi)) }
 
 // FeedItem is one candidate for the feed: a video with its generated clips, or a comic.
 type FeedItem struct {

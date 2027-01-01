@@ -60,7 +60,7 @@ func TestShortsFeedEndpoint(t *testing.T) {
 	if !strings.HasPrefix(v.ClipURL, "/api/shorts/1/") || !strings.HasSuffix(v.ClipURL, ".mp4?v=9") || v.DurationMs != 30_000 {
 		t.Errorf("video item = %+v", v)
 	}
-	if c.PageCount != 6 || c.StartPage < 2 || len(c.PageURLs) != 6 || !strings.Contains(c.PageURLs[0], "/api/media/2/pages/") {
+	if c.PageCount != 15 || c.StartPage != 2 || len(c.PageURLs) != 15 || len(c.Pages) != 15 || !strings.Contains(c.PageURLs[0], "/api/media/2/pages/") {
 		t.Errorf("comic item = %+v", c)
 	}
 	second := decodeBody[shortsResponse](t, get("/api/shorts?seed=s1&limit=2&cursor="+first.NextCursor))

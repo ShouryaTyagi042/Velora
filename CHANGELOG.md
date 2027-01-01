@@ -13,6 +13,9 @@ say what to do.
 
 ### Added
 
+- API: a comic short is 15 pages (was 6 in a row): a few from the start, more from the middle, a few
+  from the end, the middle moved by the seed. Items of `/api/shorts` have `pages`, the number of each
+  of `pageUrls`; `startPage` is the first of them.
 - **Anime**, a section of its own, beside films. Files go in `<username>/anime/<series>/`, seasons in
   folders below that if you like, and are listed by series where films are listed by actor:
   - Home has an Anime row of series with a shuffle button, and "Anime to watch", a random episode
