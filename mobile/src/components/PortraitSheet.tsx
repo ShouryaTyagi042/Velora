@@ -10,8 +10,12 @@ export function PortraitSheet({ actor, onChange, onClose }: Props) {
   return (
     <CoverSheet
       title={`Cover video for ${name}`}
-      explain="It plays at the top of their page, and its thumbnail is their picture. For a better picture, pause a video and press Set as face."
-      of={{ actor: name }}
+      explain={
+        actor.series
+          ? 'It plays at the top of the series’ page, and its thumbnail is the series’ picture. For a better picture, pause an episode and press Set as picture.'
+          : 'It plays at the top of their page, and its thumbnail is their picture. For a better picture, pause a video and press Set as face.'
+      }
+      of={{ actor: name, kind: actor.series ? 'anime' : 'video' }}
       current={actor.portrait?.mediaId}
       onChoose={(id) => setPortrait(name, id)}
       undo={[

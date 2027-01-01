@@ -15,9 +15,11 @@ import { Screen } from '@/components/Screen';
 import { SearchInput } from '@/components/SearchInput';
 import { CardGridSkeleton } from '@/components/Skeleton';
 import { SortMenu, type SortOption } from '@/components/SortMenu';
+import { TextTabs } from '@/components/TextTabs';
 import { useActive } from '@/hooks/useActive';
 import { MAX_LIVE, useActorClips } from '@/hooks/useActorClips';
 import { useActors } from '@/hooks/useActors';
+import { WORDS, type Filing } from '@/library/kinds';
 import { byLetter, letterOf } from '@/library/letters';
 import { matching } from '@/library/match';
 import { useRescan } from '@/library/useRescan';
@@ -30,6 +32,8 @@ const ORDERS: SortOption<ActorOrder>[] = [
   { value: 'recent', label: 'Recently added' },
 ];
 
+const SERIES_ORDERS = ORDERS.map((o) => (o.value === 'count' ? { ...o, label: 'Most episodes' } : o));
+
 /** With fewer, they are all a flick away. */
 const FIND_FROM = 12;
 
@@ -39,21 +43,29 @@ const ROW = 84;
 const REST_MS = 120;
 
 /**
- * Everyone in the library, one to a row; the front few play, like on Home. While the wheel of
+ * Everyone in the library, or every anime series, one to a row; the front few play, like on Home. While the wheel of
  * letters is held the cards shrink into a list of names, and grow back where it is let go.
  */
-export default function Actors() {
+export default function ActorsTab() {
+  // In the address, so that Home can lead to the newest, and to the series.
+  const params = useLocalSearchParams<{ order?: ActorOrder; of?: Filing }>();
+  const order = ORDERS.find((o) => o.value === params.order)?.value ?? 'name';
+  const filing = params.of === 'series' ? 'series' : 'actor';
+  return <Library key={filing} filing={filing} order={order} />;
+}
+
+function Library({ filing, order }: { filing: Filing; order: ActorOrder }) {
+  const words = WORDS[filing];
+  // The switch between the two is there when there is anime to switch to.
+  const { actors: series } = useActors('series');
   const folder = useMediaFolder();
   const tabInset = useTabInset();
-  const { actors, state, refetch } = useActors();
-  const { clips, refetch: refetchClips } = useActorClips();
+  const { actors, state, refetch } = useActors(filing);
+  const { clips, refetch: refetchClips } = useActorClips(filing);
   const rescan = useRescan(() => {
     refetch();
     refetchClips();
   });
-  // In the address, so that Home can lead to the newest.
-  const params = useLocalSearchParams<{ order?: ActorOrder }>();
-  const order = ORDERS.find((o) => o.value === params.order)?.value ?? 'name';
   const setOrder = (next: ActorOrder) => router.setParams({ order: next });
   const [find, setFind] = useState('');
   const finding = find.trim() !== '';
@@ -127,6 +139,8 @@ export default function Actors() {
     transform: [{ scale: interpolate(names.value, [0, 1], [reduce ? 1 : 1.2, 1]) }],
   }));
 
+  const openAll = () => router.push({ pathname: '/videos', params: filing === 'series' ? { of: filing } : {} });
+
   let body;
   if (!actors)
     body =
@@ -178,13 +192,21 @@ export default function Actors() {
                 {rescan.status}
                 {total >= FIND_FROM && (
                   <View style={{ paddingLeft: gutter, paddingRight: end }}>
-                    <SearchInput value={find} onChange={setFind} placeholder="Find an actor" />
+                    <SearchInput
+                      value={find}
+                      onChange={setFind}
+                      placeholder={filing === 'series' ? 'Find a series' : 'Find an actor'}
+                    />
                   </View>
                 )}
                 {total > 0 && (
                   <View style={[styles.bar, { paddingLeft: gutter, paddingRight: end - space.lg }]}>
-                    <SortMenu value={order} options={ORDERS} onChange={setOrder} />
-                    <Button title="All videos" variant="quiet" onPress={() => router.push('/videos')} />
+                    <SortMenu
+                      value={order}
+                      options={filing === 'series' ? SERIES_ORDERS : ORDERS}
+                      onChange={setOrder}
+                    />
+                    <Button title={`All ${words.video}s`} variant="quiet" onPress={openAll} />
                   </View>
                 )}
               </View>
@@ -193,12 +215,16 @@ export default function Actors() {
             keyboardShouldPersistTaps="handled"
             ListEmptyComponent={
               finding ? (
-                <EmptyView icon="search" title={`Nobody called “${find.trim()}”`} detail="Check the spelling." />
+                <EmptyView
+                  icon="search"
+                  title={`${filing === 'series' ? 'No series' : 'Nobody'} called “${find.trim()}”`}
+                  detail="Check the spelling."
+                />
               ) : (
                 <EmptyView
-                  title="No actors yet"
-                  detail={`Films in ${folder}movies/<actor>/ get their actor from the folder. You can also add one on a video’s page.`}
-                  action={{ title: 'All videos', onPress: () => router.push('/videos') }}
+                  title={filing === 'series' ? 'No anime yet' : 'No actors yet'}
+                  detail={`Videos in ${folder}${words.folder} get their ${words.one} from the folder. You can also add one on a video’s page.`}
+                  action={{ title: `All ${words.video}s`, onPress: openAll }}
                 />
               )
             }
@@ -223,7 +249,19 @@ export default function Actors() {
       </View>
     );
   return (
-    <Screen title="Actors" detail={total ? total.toLocaleString() : undefined} trailing={rescan.button}>
+    <Screen title={words.title} detail={total ? total.toLocaleString() : undefined} trailing={rescan.button}>
+      {(filing === 'series' || !!series?.length) && (
+        <View style={{ paddingHorizontal: gutter }}>
+          <TextTabs
+            value={filing}
+            onChange={(of) => router.setParams({ of })}
+            tabs={[
+              { value: 'actor', label: WORDS.actor.title },
+              { value: 'series', label: WORDS.series.title },
+            ]}
+          />
+        </View>
+      )}
       {body}
     </Screen>
   );

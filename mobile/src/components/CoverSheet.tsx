@@ -21,7 +21,7 @@ type Props = {
   /** What choosing one does. */
   explain: string;
   /** The videos to choose from. */
-  of: Pick<ListOptions, 'actor' | 'tag'>;
+  of: Pick<ListOptions, 'actor' | 'tag' | 'kind'>;
   current?: string;
   onChoose: (id: string) => Promise<unknown>;
   /** Ways back to how it was. */
@@ -33,7 +33,7 @@ type Props = {
 /** Which video stands for an actor or a tag. Pressing one takes it; holding it plays it first. */
 export function CoverSheet({ title, explain, of, current, onChoose, undo, onChange, onClose }: Props) {
   const c = useColors();
-  const list = usePagedList({ ...of, kind: 'video', sort: 'recent' });
+  const list = usePagedList({ kind: 'video,anime', ...of, sort: 'recent' });
   const { previewsEnabled } = useSettings();
   const preview = usePreview();
   const stop = preview?.stop;

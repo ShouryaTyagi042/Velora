@@ -1,17 +1,21 @@
 import { router } from 'expo-router';
 
+import type { Filing } from '@/library/kinds';
+
 /** Leave a full-screen route. Opened straight from a link there is nothing behind it: go Home. */
 export function close() {
   if (router.canGoBack()) router.back();
   else router.replace('/');
 }
 
-export const openActor = (name: string) => router.push({ pathname: '/actor/[name]', params: { name } });
+export const openActor = (name: string, filing: Filing = 'actor') =>
+  router.push({ pathname: filing === 'series' ? '/series/[name]' : '/actor/[name]', params: { name } });
 
 export type ActorOrder = 'name' | 'count' | 'recent';
 
-/** The Actors tab, in this order. */
-export const openActors = (order: ActorOrder) => router.navigate({ pathname: '/actors', params: { order } });
+/** The Actors tab in this order, on its people or on the anime series. */
+export const openActors = (order: ActorOrder, filing: Filing = 'actor') =>
+  router.navigate({ pathname: '/actors', params: { order, of: filing } });
 
 export const openTag = (name: string) => router.push({ pathname: '/tag/[name]', params: { name } });
 

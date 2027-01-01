@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import type { Actor } from '@/api/media';
 import { plural } from '@/format';
+import { WORDS } from '@/library/kinds';
 import { openActor } from '@/nav';
 import { radius, space, useWide } from '@/theme/theme';
 
@@ -30,14 +31,15 @@ type CardProps = {
   large?: boolean;
 };
 
-/** A person: their picture, their name, how many videos. Opens their page. */
+/** A person, or a series: their picture, their name, how many videos. Opens their page. */
 export const ActorCard = memo(function ActorCard({ actor, width, clips, large }: CardProps) {
-  const count = plural(actor.videoCount, 'video');
+  const filing = actor.series ? 'series' : 'actor';
+  const count = plural(actor.videoCount, WORDS[filing].video);
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${actor.name}, ${count}`}
-      onPress={() => openActor(actor.name)}
+      onPress={() => openActor(actor.name, filing)}
       style={({ pressed }) => ({ width, opacity: pressed ? 0.75 : 1 })}>
       <ActorPortrait
         actor={actor}
@@ -63,12 +65,13 @@ export const ActorCard = memo(function ActorCard({ actor, width, clips, large }:
 
 /** The same as a line of a list. */
 export const ActorRow = memo(function ActorRow({ actor, width }: { actor: Actor; width: number }) {
-  const count = plural(actor.videoCount, 'video');
+  const filing = actor.series ? 'series' : 'actor';
+  const count = plural(actor.videoCount, WORDS[filing].video);
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${actor.name}, ${count}`}
-      onPress={() => openActor(actor.name)}
+      onPress={() => openActor(actor.name, filing)}
       style={({ pressed }) => [styles.line, { width, opacity: pressed ? 0.75 : 1 }]}>
       <ActorPortrait actor={actor} size="tile" style={styles.small} />
       <View style={styles.words}>

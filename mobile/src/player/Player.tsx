@@ -27,6 +27,7 @@ import { Text } from '@/components/Text';
 import { haptic } from '@/haptics';
 import { useKeys } from '@/hooks/useKeys';
 import { formatTime, usePlayerStatus } from '@/hooks/usePlayerStatus';
+import { filingOf } from '@/library/kinds';
 import { close } from '@/nav';
 import { useProgressSync } from '@/progress/useProgressSync';
 import { fill, hitTarget, motion, palette, radius, scrim, space } from '@/theme/theme';
@@ -337,8 +338,8 @@ export function Player({ media, start, next, onRetry, tuning, onTune, full }: Pr
             {!!media.actors?.length && !s.playing && !s.buffering && !ended && s.status === 'readyToPlay' && (
               <IconButton
                 icon="face"
-                label="Set this frame as an actor’s face"
-                text="Set as face"
+                label={media.anime ? 'Set this frame as the series’ picture' : 'Set this frame as an actor’s face'}
+                text={media.anime ? 'Set as picture' : 'Set as face'}
                 onPress={() => setFace(player.currentTime)}
                 color={c.text}
               />
@@ -451,6 +452,7 @@ export function Player({ media, start, next, onRetry, tuning, onTune, full }: Pr
           mediaId={media.id}
           at={face}
           actors={media.actors}
+          filing={filingOf(media)}
           onClose={() => {
             setFace(undefined);
             touch();

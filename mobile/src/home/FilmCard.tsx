@@ -11,6 +11,7 @@ import { radius, space, useColors, useGutter, useWide } from '@/theme/theme';
 import { FilmClip } from './FilmClip';
 
 type Props = {
+  title: string;
   /** The film to show. The one before stays until this one plays. */
   item: VideoShortItem;
   /** In view, and nothing else was asked to play. */
@@ -20,18 +21,18 @@ type Props = {
 };
 
 /** A second film at random, further down Home, as wide as the page. */
-export function FilmCard({ item: wanted, active, onShuffle, onLayout }: Props) {
+export function FilmCard({ title, item: wanted, active, onShuffle, onLayout }: Props) {
   const c = useColors();
   const wide = useWide();
   const gutter = useGutter();
   const [item, setItem] = useState(wanted);
   return (
     <View onLayout={onLayout} style={styles.section}>
-      <SectionHeader title="Something to watch">
+      <SectionHeader title={title}>
         <View style={styles.shuffle}>
           <IconButton
             icon="shuffle"
-            label="Show something else"
+            label={`${title}: show another`}
             onPress={onShuffle}
             color={c.textMuted}
             disabled={item !== wanted}
@@ -40,7 +41,9 @@ export function FilmCard({ item: wanted, active, onShuffle, onLayout }: Props) {
       </SectionHeader>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${item.title}, video`}
+        accessibilityLabel={
+          item.anime ? [item.title, item.actors?.[0]].filter(Boolean).join(', ') : `${item.title}, video`
+        }
         onPress={() => openDetails(item.mediaId)}
         style={({ pressed }) => [
           styles.frame,
@@ -52,7 +55,8 @@ export function FilmCard({ item: wanted, active, onShuffle, onLayout }: Props) {
           },
         ]}>
         <FilmClip film={item} wanted={wanted} run={active} onShow={setItem} />
-        <OnPicture title={item.title} />
+        {/* “Episode 1” says little without its series. */}
+        <OnPicture title={item.title} detail={item.anime ? item.actors?.[0] : undefined} />
       </Pressable>
     </View>
   );

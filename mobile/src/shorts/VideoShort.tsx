@@ -7,6 +7,7 @@ import { absolute, type VideoShortItem } from '@/api/shorts';
 import { Button } from '@/components/Button';
 import { Text } from '@/components/Text';
 import { haptic } from '@/haptics';
+import { filingOf } from '@/library/kinds';
 import { openDetails, playVideo } from '@/nav';
 import { fill, palette, scrim, space } from '@/theme/theme';
 
@@ -65,7 +66,7 @@ export function VideoShort({ item, player, height, muted, onToggleMute, bottomIn
               {item.title}
             </Text>
           </Pressable>
-          <Who names={item.actors} />
+          <Who names={item.actors} filing={filingOf(item)} />
           <Button title="Watch from here" icon="play" onPress={fromHere} dark />
         </View>
       </View>

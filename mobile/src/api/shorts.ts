@@ -1,7 +1,8 @@
+import type { ListKind } from './media';
 import { baseUrl, getJSON, query, type RequestOptions } from './client';
 
 /** Missing fields: no, or an older server. */
-type Shared = { actors?: string[]; favorite?: boolean; watchLater?: boolean };
+type Shared = { anime?: boolean; actors?: string[]; favorite?: boolean; watchLater?: boolean };
 
 export type VideoShortItem = Shared & {
   kind: 'video';
@@ -29,13 +30,15 @@ export type ComicShortItem = Shared & {
 export type ShortItem = VideoShortItem | ComicShortItem;
 export type ShortsPage = { seed: string; items: ShortItem[]; nextCursor?: string };
 
-export const getShorts = (o: { seed?: string; cursor?: string; limit?: number }, r?: RequestOptions) =>
-  getJSON<ShortsPage>(`/api/shorts${query({ seed: o.seed, cursor: o.cursor, limit: o.limit })}`, r);
+export const getShorts = (o: { kind?: ListKind; seed?: string; cursor?: string; limit?: number }, r?: RequestOptions) =>
+  getJSON<ShortsPage>(`/api/shorts${query({ kind: o.kind, seed: o.seed, cursor: o.cursor, limit: o.limit })}`, r);
 
 /** One clip of each of a few of an actor's films, picked at random by the server. */
 export type ActorClips = { name: string; clipUrls: string[] };
 
-export const getActorClips = (r?: RequestOptions) => getJSON<{ items: ActorClips[] }>('/api/shorts/actors', r);
+/** `kind` anime: of each series instead. */
+export const getActorClips = (kind: ListKind, r?: RequestOptions) =>
+  getJSON<{ items: ActorClips[] }>(`/api/shorts/actors${query({ kind })}`, r);
 
 /**
  * A film's own clips, server-relative, the middle one first: it is the least like an opening. The

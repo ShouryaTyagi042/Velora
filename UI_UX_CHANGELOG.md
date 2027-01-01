@@ -43,6 +43,9 @@ Where it disagrees with the sections below, this one is current.
 | Player: lock the rotation, next to the button that turns it. That button locks it too, and the lock shows it | Asked for. Before, there was no way back to following the phone after turning the picture |
 | Player: "i" at the top right, then Video details or Home | Asked for. Details takes the player's place, so Back doesn't lead into the player again |
 | Shuffling a film on Home keeps the old one, and its title, until the new one moves; the button is dimmed meanwhile | Reported: the picture froze first |
+| Anime: a row of series on Home with a shuffle button, and an "Anime to watch" card of its own | Asked for. Neither the film at the top nor "Something to watch" picks anime |
+| The anime library is the Actors tab's second half, behind an Actors / Anime switch that only shows when there is anime | An iPhone's tab bar holds five and all are taken; the two libraries work the same |
+| A series' page starts in episode order; cards of episodes name their series | "Episode 1" alone says nothing |
 | Over a hundred actors: a find field on Actors, a Recently added order, twenty at most on Search | A wheel finds a letter, not a name, and a row of a hundred cards is never scrolled to its end |
 | Layout button beside sorting: Grid, Large, List | Asked for: two to a row, one to a row, titles with small pictures |
 

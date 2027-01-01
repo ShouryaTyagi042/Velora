@@ -7,6 +7,7 @@ import { Notice } from '@/components/Notice';
 import type { usePagedList } from '@/hooks/usePagedList';
 import { useLive } from '@/live/Live';
 import { openActor } from '@/nav';
+import type { Filing } from './kinds';
 import { space, useGutter } from '@/theme/theme';
 
 type Group = { name?: string; items: Media[] };
@@ -26,13 +27,14 @@ function groups(items: Media[]): Group[] {
 
 type Props = {
   list: ReturnType<typeof usePagedList>;
+  filing: Filing;
   header?: ReactElement;
   refreshControl: ReactElement<RefreshControlProps>;
   bottomInset: number;
 };
 
 /** One of the user's lists, sorted into the people in it. */
-export function ByActor({ list, header, refreshControl, bottomInset }: Props) {
+export function ByActor({ list, filing, header, refreshControl, bottomInset }: Props) {
   const gutter = useGutter();
   const lists = useLive();
   const { items = [], hasMore, loadingMore, moreError, loadMore } = list;
@@ -47,10 +49,17 @@ export function ByActor({ list, header, refreshControl, bottomInset }: Props) {
       keyExtractor={(g) => g.name ?? ''}
       renderItem={({ item: g }) => (
         <MediaCarousel
-          title={g.name ?? 'Nobody named'}
+          title={g.name ?? (filing === 'series' ? 'No series' : 'Nobody named')}
           items={g.items}
           on={g.name}
-          action={g.name ? { title: 'Their page', onPress: () => openActor(g.name ?? '') } : undefined}
+          action={
+            g.name
+              ? {
+                  title: filing === 'series' ? 'See all' : 'Their page',
+                  onPress: () => openActor(g.name ?? '', filing),
+                }
+              : undefined
+          }
         />
       )}
       ListHeaderComponent={header}

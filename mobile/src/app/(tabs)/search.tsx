@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
-import { listMedia, type Media } from '@/api/media';
+import { listMedia, type Actor, type Media } from '@/api/media';
 import { useBinned } from '@/binned';
 import { ActorCarousel, ActorRowSkeleton } from '@/components/ActorCard';
 import { EmptyView } from '@/components/EmptyView';
@@ -19,6 +19,7 @@ import { useActors } from '@/hooks/useActors';
 import { useAsync } from '@/hooks/useAsync';
 import { useDebounced } from '@/hooks/useDebounced';
 import { useTags } from '@/hooks/useTags';
+import { listKindOf } from '@/library/kinds';
 import { matching } from '@/library/match';
 import { LiveScreen, useLive, useLiveList, type Box } from '@/live/Live';
 import { openActors } from '@/nav';
@@ -47,8 +48,10 @@ function Browse() {
   const binned = useBinned();
   const { actors, state, refetch } = useActors();
   const { clips } = useActorClips();
+  const { actors: series } = useActors('series');
+  const { clips: seriesClips } = useActorClips('series');
   const { tags } = useTags();
-  const busiest = [...(actors ?? [])].sort((a, b) => b.videoCount - a.videoCount).slice(0, PEOPLE);
+  const busiest = (of?: Actor[]) => [...(of ?? [])].sort((a, b) => b.videoCount - a.videoCount).slice(0, PEOPLE);
   const recent = useAsync(
     async (signal) => {
       const [videos, comics] = await Promise.all([
@@ -68,7 +71,7 @@ function Browse() {
     );
   const videos = recent.state.data?.videos.filter((m) => !binned.ids.has(m.id)) ?? [];
   const comics = recent.state.data?.comics ?? [];
-  if (recent.state.data && actors.length + videos.length + comics.length === 0)
+  if (recent.state.data && actors.length + (series?.length ?? 0) + videos.length + comics.length === 0)
     return (
       <EmptyView
         icon="search"
@@ -81,9 +84,17 @@ function Browse() {
       {actors.length > 0 && (
         <ActorCarousel
           title="Browse actors"
-          actors={busiest}
+          actors={busiest(actors)}
           clips={clips}
           action={{ title: 'See all', onPress: () => openActors('name') }}
+        />
+      )}
+      {!!series?.length && (
+        <ActorCarousel
+          title="Browse anime"
+          actors={busiest(series)}
+          clips={seriesClips}
+          action={{ title: 'See all', onPress: () => openActors('name', 'series') }}
         />
       )}
       <Tags names={tags?.map((t) => t.name) ?? []} />
@@ -146,6 +157,8 @@ function Search() {
   const q = useDebounced(text.trim(), 250);
   const binned = useBinned();
   const { actors } = useActors();
+  const { actors: series } = useActors('series');
+  const { clips: seriesClips } = useActorClips('series');
   const { tags } = useTags();
   const { state, refetch } = useAsync(
     async (signal) => ({
@@ -155,6 +168,7 @@ function Search() {
     [q, binned.restores],
   );
   const people = matching(actors ?? [], q);
+  const shows = matching(series ?? [], q);
   const named = matching(tags ?? [], q).map((t) => t.name);
   const found = state.data?.q === q ? state.data.items.filter((m) => !binned.ids.has(m.id)) : undefined;
 
@@ -162,7 +176,7 @@ function Search() {
   if (!q) body = <Browse />;
   else if (state.status === 'error' && !found) body = <ErrorView error={state.error} onRetry={refetch} />;
   else if (!found) body = <CardGridSkeleton {...grid} aspect={16 / 9} />;
-  else if (people.length + named.length + found.length === 0)
+  else if (people.length + shows.length + named.length + found.length === 0)
     body = (
       <EmptyView
         icon="search"
@@ -174,8 +188,10 @@ function Search() {
     body = (
       <>
         {people.length > 0 && <ActorCarousel title="Actors" actors={people} clips={clips} />}
+        {shows.length > 0 && <ActorCarousel title="Anime" actors={shows} clips={seriesClips} />}
         <Tags names={named} />
-        <Results title="Videos" items={found.filter((m) => m.kind === 'video')} minCard={250} />
+        <Results title="Videos" items={found.filter((m) => listKindOf(m) === 'video')} minCard={250} />
+        <Results title="Episodes" items={found.filter((m) => listKindOf(m) === 'anime')} minCard={250} />
         <Results title="Comics" items={found.filter((m) => m.kind === 'comic')} minCard={150} />
         {!!state.data?.nextCursor && (
           <Text variant="meta" muted style={styles.more}>
@@ -188,7 +204,7 @@ function Search() {
   return (
     <Screen title="Search">
       <View style={{ paddingHorizontal: gutter, paddingBottom: space.md }}>
-        <SearchInput value={text} onChange={setText} placeholder="Titles, actors and tags" />
+        <SearchInput value={text} onChange={setText} placeholder="Titles, actors, series and tags" />
       </View>
       <ScrollView
         contentContainerStyle={[styles.content, { paddingBottom: tabInset + space.xxl }]}

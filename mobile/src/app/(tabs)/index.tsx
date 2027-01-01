@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { RefreshControl, ScrollView, StatusBar, StyleSheet, useWindowDimensions, View } from 'react-native';
 
-import { getContinue, listActors, listMedia, type ListOptions, type Media } from '@/api/media';
+import { getContinue, listActors, listMedia, listSeries, type ListOptions, type Media } from '@/api/media';
 import { useMediaFolder } from '@/auth/useMediaFolder';
 import { ActorCarousel, ActorRowSkeleton } from '@/components/ActorCard';
 import { EmptyView } from '@/components/EmptyView';
@@ -96,11 +96,14 @@ function HomeScreen({ shown, onView }: { shown: boolean; onView: (v: HomeView) =
   const preview = usePreview();
   const films = useFeatured();
   const { top, card, pending } = films;
+  const anime = useFeatured('anime');
   const { clips, refetch: refetchClips } = useActorClips();
+  const { clips: seriesClips, refetch: refetchSeriesClips } = useActorClips('series');
   // Who there is, recently added (sorted and limited by the server, on an index), plus Continue.
   const home = useAsync(async (signal) => {
-    const [people, videos, comics, cont, favorites, later] = await Promise.all([
+    const [people, series, videos, comics, cont, favorites, later] = await Promise.all([
       listActors({ signal }),
+      listSeries({ signal }),
       listMedia({ kind: 'video', sort: 'recent', limit: RECENT }, { signal }),
       listMedia({ kind: 'comic', sort: 'recent', limit: RECENT }, { signal }),
       getContinue({ signal }),
@@ -109,6 +112,7 @@ function HomeScreen({ shown, onView }: { shown: boolean; onView: (v: HomeView) =
     ]);
     return {
       people: people.items,
+      series: series.items,
       newActors: newest(people.items),
       videos: videos.items,
       comics: comics.items,
@@ -119,6 +123,7 @@ function HomeScreen({ shown, onView }: { shown: boolean; onView: (v: HomeView) =
   }, []);
   const { state, refetch } = home;
   const actors = useSomeActors(state.data?.people);
+  const series = useSomeActors(state.data?.series);
   // Progress changes while the player is open; refresh when Home comes back into view.
   useRefetchOnReturn(refetch);
 
@@ -126,31 +131,38 @@ function HomeScreen({ shown, onView }: { shown: boolean; onView: (v: HomeView) =
   const refresh = () => {
     preview?.stop();
     films.refetch();
+    anime.refetch();
     actors.shuffle();
+    series.shuffle();
     refetchClips();
+    refetchSeriesClips();
     home.refresh();
   };
 
-  const shuffle = (place: 'top' | 'card') => {
+  const shuffle = (another: () => void) => {
     lists?.letGo(); // or the new one would wait, still, for a row that was scrolled by hand
-    films.another(place);
+    another();
   };
 
   // What the page is scrolled to. Kept as the answers that matter, so scrolling renders nothing
   // until one of them changes.
-  const [at, setAt] = useState({ bar: false, hero: true, card: false });
-  const page = useRef({ y: 0, card: { y: Infinity, height: 0 } });
+  const [at, setAt] = useState({ bar: false, hero: true, card: false, anime: false });
+  const page = useRef({ y: 0, card: { y: Infinity, height: 0 }, anime: { y: Infinity, height: 0 } });
   const bottom = useWindowDimensions().height - tabInset;
   const look = (change: Partial<typeof page.current>) => {
     Object.assign(page.current, change);
-    const { y, card: box } = page.current;
-    const middle = box.y + box.height / 2 - y;
+    const { y, card, anime } = page.current;
+    const inView = (box: typeof card) => {
+      const middle = box.y + box.height / 2 - y;
+      return middle > barHeight && middle < bottom;
+    };
     const next = {
       bar: y > heroHeight * 0.45,
       hero: y < heroHeight - barHeight,
-      card: middle > barHeight && middle < bottom,
+      card: inView(card),
+      anime: inView(anime) && !inView(card), // one of the two at a time
     };
-    if (next.bar !== at.bar || next.hero !== at.hero || next.card !== at.card) setAt(next);
+    if (next.bar !== at.bar || next.hero !== at.hero || next.card !== at.card || next.anime !== at.anime) setAt(next);
   };
 
   const data = state.data;
@@ -164,7 +176,7 @@ function HomeScreen({ shown, onView }: { shown: boolean; onView: (v: HomeView) =
       <MediaCarousel title={title} items={items} action={{ title: 'See all', onPress: () => onView(view) }} />
     );
   const failed = state.status === 'error' && !data;
-  const empty = data && data.videos.length === 0 && data.comics.length === 0;
+  const empty = data && data.videos.length + data.series.length + data.comics.length === 0;
   const film = !failed && !empty && (top !== undefined || pending);
   const solid = !film || at.bar;
 
@@ -180,7 +192,7 @@ function HomeScreen({ shown, onView }: { shown: boolean; onView: (v: HomeView) =
       <View style={[styles.page, { paddingTop: barHeight, paddingBottom: tabInset }]}>
         <EmptyView
           title="Your library is empty"
-          detail={`Put videos in ${folder}movies/<actor>/ and comics in ${folder}comics/<title>/ in the server's library, then rescan.`}
+          detail={`Put videos in ${folder}movies/<actor>/, anime in ${folder}anime/<series>/ and comics in ${folder}comics/<title>/ in the server's library, then rescan.`}
           action={{ title: 'Rescan in Settings', onPress: () => router.push('/settings') }}
         />
       </View>
@@ -201,7 +213,11 @@ function HomeScreen({ shown, onView }: { shown: boolean; onView: (v: HomeView) =
           <RefreshControl refreshing={home.refreshing} onRefresh={refresh} progressViewOffset={barHeight} />
         }>
         {top ? (
-          <Hero item={top} active={active && at.hero && !lists?.byHand} onShuffle={() => shuffle('top')} />
+          <Hero
+            item={top}
+            active={active && at.hero && !lists?.byHand}
+            onShuffle={() => shuffle(() => films.another('top'))}
+          />
         ) : (
           pending && <HeroSkeleton />
         )}
@@ -232,10 +248,34 @@ function HomeScreen({ shown, onView }: { shown: boolean; onView: (v: HomeView) =
             )}
             {card && (
               <FilmCard
+                title="Something to watch"
                 item={card}
                 active={at.card && !!lists?.playing && !lists.byHand}
-                onShuffle={() => shuffle('card')}
+                onShuffle={() => shuffle(() => films.another('card'))}
                 onLayout={(e) => look({ card: e.nativeEvent.layout })}
+              />
+            )}
+            {data.series.length > 0 && (
+              <ActorCarousel
+                key={`anime ${series.pick}`} // from the start of the row again
+                title="Anime"
+                actors={series.some}
+                trailing={
+                  data.series.length > 1 && (
+                    <IconButton icon="shuffle" label="Show other series" onPress={series.shuffle} color={c.textMuted} />
+                  )
+                }
+                action={{ title: 'See all', onPress: () => openActors('name', 'series') }}
+                clips={seriesClips}
+              />
+            )}
+            {anime.top && (
+              <FilmCard
+                title="Anime to watch"
+                item={anime.top}
+                active={at.anime && !!lists?.playing && !lists.byHand}
+                onShuffle={() => shuffle(() => anime.another('top'))}
+                onLayout={(e) => look({ anime: e.nativeEvent.layout })}
               />
             )}
             {savedRow('Favourites', rowOf('favorite', 'video'), 'favorites')}

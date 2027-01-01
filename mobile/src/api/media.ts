@@ -2,6 +2,8 @@ import { baseUrl, getJSON, query, sendJSON, type RequestOptions } from './client
 
 // Mirrors server/internal/media. Keep the two in step.
 export type MediaKind = 'video' | 'comic';
+/** What a list can be narrowed to. Anime are videos in every other way, and `video` leaves them out. */
+export type ListKind = MediaKind | 'anime' | 'video,anime';
 export type ActorSource = 'folder' | 'manual';
 export type ActorTag = { name: string; source: ActorSource };
 
@@ -13,6 +15,8 @@ export type Media = {
   sizeBytes: number;
   modTime: string; // RFC 3339
   addedAt: string; // RFC 3339
+  /** From the anime folder: `actors` are then the series it belongs to. */
+  anime?: boolean;
   actors?: ActorTag[];
   comic?: { pageCount: number };
   /** The user’s own categories, by name. */
@@ -58,7 +62,8 @@ export type Storyboard = {
 export type MediaList = { items: Media[]; nextCursor?: string; total?: number };
 export type MediaSort = 'title' | 'recent' | 'duration' | 'played' | 'saved' | 'random';
 export type ListOptions = {
-  kind?: MediaKind;
+  kind?: ListKind;
+  /** Or a series. */
   actor?: string;
   tag?: string;
   /** Only what is on it. Sort `saved` (last put on it first) needs one. */
@@ -80,7 +85,10 @@ export const getMedia = (id: string, r?: RequestOptions) => getJSON<Media>(`/api
 
 export const streamUrl = (id: string) => `${baseUrl}/api/media/${encodeURIComponent(id)}/stream`;
 
+/** Someone in videos, or an anime series: the server keeps both the same way. */
 export type Actor = {
+  /** Set here, by which list it came from. */
+  series?: boolean;
   name: string;
   videoCount: number;
   durationMs: number;
@@ -162,6 +170,11 @@ export const setSaved = (id: string, mark: Mark, on: boolean) =>
   );
 
 export const listActors = (r?: RequestOptions) => getJSON<{ items: Actor[] }>('/api/actors', r);
+
+export const listSeries = async (r?: RequestOptions): Promise<{ items: Actor[] }> => {
+  const { items } = await getJSON<{ items: Actor[] }>('/api/actors?kind=anime', r);
+  return { items: items.map((a) => ({ ...a, series: true })) };
+};
 
 /** Links a manual actor; idempotent. Returns the updated media. */
 export const addActor = (id: string, name: string) =>

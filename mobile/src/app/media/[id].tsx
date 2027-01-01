@@ -32,6 +32,7 @@ import { useActors } from '@/hooks/useActors';
 import { useAsync } from '@/hooks/useAsync';
 import { useRefetchOnReturn } from '@/hooks/useRefetchOnReturn';
 import { formatTime } from '@/hooks/usePlayerStatus';
+import { filingOf, WORDS } from '@/library/kinds';
 import { openActor, playVideo, readComic } from '@/nav';
 import { LEAD, LiveScreen, useLive, useLiveList, type Box } from '@/live/Live';
 import { markFinished, resumePoint, type Resume } from '@/progress/resume';
@@ -53,18 +54,20 @@ function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-/** Who is in it, each leading to their page. */
+/** Who is in it, or its series, each leading to their page. */
 function Actors({ m, onChange }: { m: Media; onChange: () => void }) {
-  const people = useActors();
+  const filing = filingOf(m);
+  const series = filing === 'series';
+  const people = useActors(filing);
   const c = useColors();
   const [open, setOpen] = useState<'edit' | 'cover'>();
   return (
     <View style={styles.group}>
-      <SectionHeader title="Actors" flush>
+      <SectionHeader title={series ? 'Series' : 'Actors'} flush>
         {m.actors && m.video?.hasThumbnail && (
           <Button
             title="Set as cover"
-            label="Set as an actor’s cover video"
+            label={series ? 'Set as the series’ cover video' : 'Set as an actor’s cover video'}
             variant="quiet"
             onPress={() => setOpen('cover')}
             style={styles.edit}
@@ -72,7 +75,7 @@ function Actors({ m, onChange }: { m: Media; onChange: () => void }) {
         )}
         <Button
           title={m.actors ? 'Edit' : 'Add'}
-          label={m.actors ? 'Edit actors' : 'Add an actor'}
+          label={series ? (m.actors ? 'Edit series' : 'Add a series') : m.actors ? 'Edit actors' : 'Add an actor'}
           variant="quiet"
           onPress={() => setOpen('edit')}
           style={styles.edit}
@@ -81,20 +84,29 @@ function Actors({ m, onChange }: { m: Media; onChange: () => void }) {
       {m.actors ? (
         <View style={styles.people}>
           {m.actors.map((a) => (
-            <ActorTile key={a.name} tag={a} actor={people.actors?.find((x) => x.name === a.name)} />
+            <ActorTile key={a.name} filing={filing} tag={a} actor={people.actors?.find((x) => x.name === a.name)} />
           ))}
         </View>
       ) : (
-        <Text muted>Nobody yet. Add an actor and this video joins their page.</Text>
+        <Text muted>
+          {series
+            ? 'No series yet. Add one and this episode joins its page.'
+            : 'Nobody yet. Add an actor and this video joins their page.'}
+        </Text>
       )}
       {open === 'cover' && m.actors && (
         <Sheet title="Set as cover video for" onClose={() => setOpen(undefined)}>
-          <Text muted>It plays at the top of their page. Their picture stays as it is.</Text>
+          <Text muted>
+            {series
+              ? 'It plays at the top of its page. Its picture'
+              : 'It plays at the top of their page. Their picture'}{' '}
+            stays as it is.
+          </Text>
           <ActorChoices
             actors={m.actors}
             people={people.actors}
             c={c}
-            doneText="This is their cover video"
+            doneText="This is the cover video"
             isDone={(name) => {
               const a = people.actors?.find((x) => x.name === name);
               return !!a?.portraitChosen && a.portrait?.mediaId === m.id;
@@ -110,6 +122,7 @@ function Actors({ m, onChange }: { m: Media; onChange: () => void }) {
       {open === 'edit' && (
         <ActorSheet
           id={m.id}
+          filing={filing}
           tags={m.actors ?? []}
           people={people}
           onChange={onChange}
@@ -284,22 +297,24 @@ function Binned({ m, onRestored }: { m: Media; onRestored: () => void }) {
   );
 }
 
-/** What to watch after it: everything else with the first person in it. */
+/** What to watch after it: everything else with the first person in it, or of its series. */
 function More({ m }: { m: Media }) {
+  const filing = filingOf(m);
   const actor = m.actors?.[0]?.name;
   const { state } = useAsync(
-    async (signal) => (actor ? (await listMedia({ kind: 'video', actor, limit: 20 }, { signal })).items : []),
-    [actor],
+    async (signal) =>
+      actor ? (await listMedia({ kind: WORDS[filing].kind, actor, limit: 20 }, { signal })).items : [],
+    [actor, filing],
   );
   const binned = useBinned();
   const others = state.data?.filter((x) => x.id !== m.id && !binned.ids.has(x.id)) ?? [];
   if (!actor || others.length === 0) return null;
   return (
     <MediaCarousel
-      title={`More with ${actor}`}
+      title={`More ${filing === 'series' ? 'of' : 'with'} ${actor}`}
       items={others}
       on={actor}
-      action={{ title: 'See all', onPress: () => openActor(actor) }}
+      action={{ title: 'See all', onPress: () => openActor(actor, filing) }}
     />
   );
 }
@@ -309,7 +324,7 @@ function MoreToWatch({ m }: { m: Media }) {
   const c = useColors();
   const actor = m.actors?.[0]?.name;
   const { state, refetch } = useAsync(
-    async (signal) => (await listMedia({ kind: 'video', sort: 'random', limit: 30 }, { signal })).items,
+    async (signal) => (await listMedia({ kind: WORDS[filingOf(m)].kind, sort: 'random', limit: 30 }, { signal })).items,
     [m.id],
   );
   const binned = useBinned();

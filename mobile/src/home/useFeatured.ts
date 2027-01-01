@@ -8,27 +8,30 @@ import { useAsync } from '@/hooks/useAsync';
 type Place = 'top' | 'card';
 
 /** One clip of each film in the page, in the order the server shuffled them. */
-async function randomFilms(signal: AbortSignal): Promise<VideoShortItem[]> {
+async function randomFilms(kind: 'video' | 'anime', signal: AbortSignal): Promise<VideoShortItem[]> {
   const films = new Map<string, VideoShortItem>();
-  for (const i of (await getShorts({ limit: 50 }, { signal })).items)
+  for (const i of (await getShorts({ kind, limit: 50 }, { signal })).items)
     if (i.kind === 'video' && !films.has(i.mediaId)) films.set(i.mediaId, i);
   return [...films.values()];
 }
 
 /**
- * Two different films at random for Home. Asking the shorts feed without a seed makes the server
+ * Two different films at random for Home, or episodes. Asking the shorts feed without a seed makes the server
  * shuffle. another() changes one of them and leaves the other alone; refetch() changes both.
  * `card` is missing when there is only one film, `pending` until it is known whether there is any.
  */
-export function useFeatured() {
+export function useFeatured(kind: 'video' | 'anime' = 'video') {
   const last = useRef<string | undefined>(undefined);
-  const load = useCallback(async (signal: AbortSignal) => {
-    const films = await randomFilms(signal);
-    // Not the same one at the top twice in a row.
-    return films[0]?.mediaId === last.current ? [...films.slice(1), ...films.slice(0, 1)] : films;
-  }, []);
+  const load = useCallback(
+    async (signal: AbortSignal) => {
+      const films = await randomFilms(kind, signal);
+      // Not the same one at the top twice in a row.
+      return films[0]?.mediaId === last.current ? [...films.slice(1), ...films.slice(0, 1)] : films;
+    },
+    [kind],
+  );
   const { ids: binned } = useBinned();
-  const { state, refetch } = useAsync(load, []);
+  const { state, refetch } = useAsync(load, [kind]);
   // What was picked from this page of films; a new page starts over.
   const [picked, setPicked] = useState<{ from?: VideoShortItem[] } & Partial<Record<Place, string>>>({});
 

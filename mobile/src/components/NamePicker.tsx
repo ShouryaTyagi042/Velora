@@ -24,7 +24,7 @@ export type Choice = {
 
 type Props = {
   title: string;
-  noun: 'actor' | 'tag';
+  noun: 'actor' | 'series' | 'tag';
   /** Every one there is, by name. Missing while it loads. */
   choices?: Choice[];
   error?: Error;
@@ -173,9 +173,9 @@ export function NamePicker({
       <SearchInput
         value={text}
         onChange={(v) => setText(v.slice(0, maxLength))}
-        placeholder={`Find or create ${noun === 'actor' ? 'an actor' : 'a tag'}`}
+        placeholder={`Find or create ${noun === 'actor' ? 'an actor' : `a ${noun}`}`}
         onSubmit={submit}
-        capitalize={noun === 'actor' ? 'words' : 'sentences'}
+        capitalize={noun === 'tag' ? 'sentences' : 'words'}
         raised
       />
       {problem}

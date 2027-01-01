@@ -8,6 +8,7 @@ import { ErrorView } from '@/components/ErrorView';
 import { IconButton } from '@/components/IconButton';
 import { Loading } from '@/components/Loading';
 import { useAsync } from '@/hooks/useAsync';
+import { filingOf, WORDS } from '@/library/kinds';
 import { close } from '@/nav';
 import { Player, type Tuning } from '@/player/Player';
 import { useFullscreen } from '@/player/useFullscreen';
@@ -16,13 +17,24 @@ import { palette } from '@/theme/theme';
 
 const c = palette.dark;
 
-/** The next film by the same actor, in title order; undefined after the last. */
+/** The next film by the same actor, or episode of the series, in title order; undefined after the last. */
 async function findNext(m: Media, signal: AbortSignal): Promise<Media | undefined> {
   const actor = m.actors?.[0]?.name;
   if (!actor) return undefined;
-  const { items } = await listMedia({ kind: 'video', actor, sort: 'title', limit: 200 }, { signal });
-  const i = items.findIndex((x) => x.id === m.id);
-  return i < 0 ? undefined : items.slice(i + 1).find((x) => !x.unreadable);
+  let past = false;
+  let after: string | undefined;
+  do {
+    const page = await listMedia(
+      { kind: WORDS[filingOf(m)].kind, actor, sort: 'title', limit: 200, after },
+      { signal },
+    );
+    for (const x of page.items) {
+      if (past && !x.unreadable) return x;
+      past ||= x.id === m.id;
+    }
+    after = page.nextCursor;
+  } while (after);
+  return undefined;
 }
 
 /**

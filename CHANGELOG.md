@@ -13,6 +13,21 @@ say what to do.
 
 ### Added
 
+- **Anime**, a section of its own, beside films. Files go in `<username>/anime/<series>/`, seasons in
+  folders below that if you like, and are listed by series where films are listed by actor:
+  - Home has an Anime row of series with a shuffle button, and "Anime to watch", a random episode
+    with a button for another. The film at the top of Home, "Something to watch" and the rows of videos
+    leave anime out.
+  - The Actors tab has an Actors | Anime switch, shown once there is anime. A series has what an actor
+    has: a page with its cover video playing, a picture, sorting, the letters down the side.
+  - The player goes on to the next episode, across seasons; "Set as picture" stands for "Set as face".
+  - Favourites, Watch later, tags and search have anime apart from videos, and "By series". Shorts and
+    Continue watching have both.
+  - API: `kind=anime`, and `kind=video,anime` for both, on `/api/media`, `/api/actors`, `/api/shorts`
+    and `/api/shorts/actors`; `kind=video` means films only. Anime items are `kind: "video"` with
+    `anime: true` and the series in `actors`.
+  - Migration 0020 adds `anime` and `sort_title` to `media` and rebuilds the two title indexes on the
+    latter. No row is removed. A library without an `anime` folder looks as before.
 - Video details: "Set as cover", beside the actors, makes the video the one that plays on an actor's
   page. Their picture stays as it is: `keepPicture` in `PUT /api/actors/{name}/portrait`, `picture` in
   `GET /api/actors`. Migration 0019 adds one nullable column to `actor_portraits`.
@@ -122,6 +137,8 @@ say what to do.
 
 ### Changed
 
+- Sorting by title counts numbers: "Episode 2" comes before "Episode 10". It takes effect with the
+  first scan, which runs when the server starts.
 - Second app redesign, around actors: charcoal palette, Instrument Sans (bundled, OFL), no pill
   filters. The actor filter on Videos is gone; `/videos?actor=X` now opens `/actor/X`. Reasons are
   in `UI_UX_CHANGELOG.md`.
