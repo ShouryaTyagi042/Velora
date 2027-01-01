@@ -2,7 +2,15 @@ import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { RefreshControl, ScrollView, StatusBar, StyleSheet, useWindowDimensions, View } from 'react-native';
 
-import { getContinue, listActors, listMedia, listSeries, type ListOptions, type Media } from '@/api/media';
+import {
+  getContinue,
+  listActors,
+  listMedia,
+  listSeries,
+  type ListKind,
+  type ListOptions,
+  type Media,
+} from '@/api/media';
 import { useMediaFolder } from '@/auth/useMediaFolder';
 import { ActorCarousel, ActorRowSkeleton } from '@/components/ActorCard';
 import { EmptyView } from '@/components/EmptyView';
@@ -30,9 +38,12 @@ import { space, useColors, useGutter, useTabInset } from '@/theme/theme';
 
 const RECENT = 12;
 
-/** Empty when it fails too: a server from before there were lists must not cost the rest of Home. */
-const saved = (list: ListOptions['list'], signal: AbortSignal): Promise<Media[]> =>
-  listMedia({ list, sort: 'saved', limit: 2 * RECENT }, { signal }).then(
+/**
+ * One saved row: asked for by kind, so a lot of saved videos can't push the comics out of a shared
+ * page. Empty when it fails too: a server from before there were lists must not cost the rest of Home.
+ */
+const saved = (list: ListOptions['list'], kind: ListKind, signal: AbortSignal): Promise<Media[]> =>
+  listMedia({ list, kind, sort: 'saved', limit: 2 * RECENT }, { signal }).then(
     (l) => l.items,
     () => [],
   );
@@ -101,14 +112,16 @@ function HomeScreen({ shown, onView }: { shown: boolean; onView: (v: HomeView) =
   const { clips: seriesClips, refetch: refetchSeriesClips } = useActorClips('series');
   // Who there is, recently added (sorted and limited by the server, on an index), plus Continue.
   const home = useAsync(async (signal) => {
-    const [people, series, videos, comics, cont, favorites, later] = await Promise.all([
+    const [people, series, videos, comics, cont, favorites, later, favoriteComics, laterComics] = await Promise.all([
       listActors({ signal }),
       listSeries({ signal }),
       listMedia({ kind: 'video', sort: 'recent', limit: RECENT }, { signal }),
       listMedia({ kind: 'comic', sort: 'recent', limit: RECENT }, { signal }),
       getContinue({ signal }),
-      saved('favorites', signal),
-      saved('watch-later', signal),
+      saved('favorites', 'video,anime', signal),
+      saved('watch-later', 'video,anime', signal),
+      saved('favorites', 'comic', signal),
+      saved('watch-later', 'comic', signal),
     ]);
     return {
       people: people.items,
@@ -116,8 +129,7 @@ function HomeScreen({ shown, onView }: { shown: boolean; onView: (v: HomeView) =
       newActors: newest(people.items),
       videos: videos.items,
       comics: comics.items,
-      favorites,
-      later,
+      saved: { favorites, later, favoriteComics, laterComics },
       ...cont,
     };
   }, []);
@@ -167,10 +179,9 @@ function HomeScreen({ shown, onView }: { shown: boolean; onView: (v: HomeView) =
 
   const data = state.data;
   const marks = useMarks();
-  const rowOf = (mark: 'favorite' | 'watchLater', kind: Media['kind']) =>
-    (mark === 'favorite' ? data?.favorites : data?.later)?.filter(
-      (m) => m.kind === kind && marks.get(m.id)?.[mark] !== false,
-    ) ?? [];
+  // Taken off the list since Home loaded.
+  const rowOf = (mark: 'favorite' | 'watchLater', row: keyof NonNullable<typeof data>['saved']) =>
+    data?.saved[row].filter((m) => marks.get(m.id)?.[mark] !== false) ?? [];
   const savedRow = (title: string, items: Media[], view: HomeView) =>
     items.length > 0 && (
       <MediaCarousel title={title} items={items} action={{ title: 'See all', onPress: () => onView(view) }} />
@@ -238,7 +249,7 @@ function HomeScreen({ shown, onView }: { shown: boolean; onView: (v: HomeView) =
               />
             )}
             {data.watching.length > 0 && <MediaCarousel title="Continue watching" items={data.watching} resume />}
-            {savedRow('Watch later', rowOf('watchLater', 'video'), 'watch-later')}
+            {savedRow('Watch later', rowOf('watchLater', 'later'), 'watch-later')}
             {data.videos.length > 0 && (
               <MediaCarousel
                 title="Recently added"
@@ -278,7 +289,7 @@ function HomeScreen({ shown, onView }: { shown: boolean; onView: (v: HomeView) =
                 onLayout={(e) => look({ anime: e.nativeEvent.layout })}
               />
             )}
-            {savedRow('Favourites', rowOf('favorite', 'video'), 'favorites')}
+            {savedRow('Favourites', rowOf('favorite', 'favorites'), 'favorites')}
             {data.newActors.length > 0 && (
               <ActorCarousel
                 title="Recently added actors"
@@ -288,8 +299,8 @@ function HomeScreen({ shown, onView }: { shown: boolean; onView: (v: HomeView) =
               />
             )}
             {data.reading.length > 0 && <MediaCarousel title="Continue reading" items={data.reading} resume />}
-            {savedRow('Read later', rowOf('watchLater', 'comic'), 'watch-later')}
-            {savedRow('Favourite comics', rowOf('favorite', 'comic'), 'favorites')}
+            {savedRow('Read later', rowOf('watchLater', 'laterComics'), 'watch-later')}
+            {savedRow('Favourite comics', rowOf('favorite', 'favoriteComics'), 'favorites')}
             {data.comics.length > 0 && (
               <MediaCarousel
                 title="New comics"

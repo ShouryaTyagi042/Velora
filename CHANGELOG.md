@@ -215,6 +215,9 @@ say what to do.
   their first page when you come back from the player and that page has changed, for example
   because what you just watched moved up under "Recently played". The reload fetches as many rows
   as were on screen, 200 at a time.
+- Home: Favourites, Watch later, Favourite comics and Read later each ask the server for their
+  own kind. They shared one page of the 24 most recently saved, so after 24 saved videos the comic
+  rows came up short or vanished.
 - Reader: swiping turned no pages, sideways or down. Each page's drag, there to move a zoomed page,
   took every swipe; it now listens only while zoomed.
 - Home: showing another film, at the top or under "Something to watch", stood still on a picture before
