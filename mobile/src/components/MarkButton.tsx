@@ -128,17 +128,26 @@ function useMarkMotion(mark: Mark, on: boolean) {
 }
 
 const PX = iconSize.md;
+/**
+ * Drawn this large and shown at PX: a symbol scaled past the size it was drawn at blurs, so the
+ * grow of a press is a scale back up toward 1, never past it.
+ */
+const BIG = Math.round(PX * 1.35);
+const REST = PX / BIG;
 const SPARKS = [0, 60, 120, 180, 240, 300];
 
 function MarkIcon({ mark, tint, motion }: { mark: Mark; tint: string; motion: Motion }) {
   const favorite = mark === 'favorite';
   const { fill, pop, shake, ring } = motion;
   const whole = useAnimatedStyle(() => ({
-    transform: [{ scale: pop.value }, { rotate: `${shake.value}deg` }],
+    transform: [{ scale: Math.min(1, REST * pop.get()) }, { rotate: `${shake.get()}deg` }],
   }));
   // The heart grows out of its middle; the bookmark is uncovered from the top.
-  const heart = useAnimatedStyle(() => ({ opacity: fill.value > 0.02 ? 1 : 0, transform: [{ scale: fill.value }] }));
-  const ribbon = useAnimatedStyle(() => ({ height: PX * Math.min(1, Math.max(0, fill.value)) }));
+  const heart = useAnimatedStyle(() => ({
+    opacity: fill.get() > 0.02 ? 1 : 0,
+    transform: [{ scale: Math.min(1, Math.max(0, fill.get())) }],
+  }));
+  const ribbon = useAnimatedStyle(() => ({ height: BIG * Math.min(1, Math.max(0, fill.get())) }));
   const circle = useAnimatedStyle(() => ({
     opacity: ring.value > 0 && ring.value < 1 ? 0.7 * (1 - ring.value) : 0,
     transform: [{ scale: 0.6 + ring.value * 1.2 }],
@@ -153,15 +162,15 @@ function MarkIcon({ mark, tint, motion }: { mark: Mark; tint: string; motion: Mo
           ))}
         </>
       )}
-      <Animated.View style={whole}>
-        <Icon name={favorite ? 'favorite' : 'later'} color={tint} />
+      <Animated.View style={[styles.big, whole]}>
+        <Icon name={favorite ? 'favorite' : 'later'} px={BIG} color={tint} />
         {favorite ? (
           <Animated.View style={[styles.layer, heart]}>
-            <Icon name="favoriteOn" color={tint} />
+            <Icon name="favoriteOn" px={BIG} color={tint} />
           </Animated.View>
         ) : (
           <Animated.View style={[styles.layer, styles.clip, ribbon]}>
-            <Icon name="laterOn" color={tint} />
+            <Icon name="laterOn" px={BIG} color={tint} />
           </Animated.View>
         )}
       </Animated.View>
@@ -188,7 +197,8 @@ function Spark({ deg, ring, color }: { deg: number; ring: SharedValue<number>; c
 
 const styles = StyleSheet.create({
   box: { width: PX, height: PX, alignItems: 'center', justifyContent: 'center' },
-  layer: { position: 'absolute', top: 0, left: 0, width: PX },
+  big: { width: BIG, height: BIG },
+  layer: { position: 'absolute', top: 0, left: 0, width: BIG },
   clip: { overflow: 'hidden', height: 0 },
   ring: {
     position: 'absolute',

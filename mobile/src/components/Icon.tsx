@@ -72,12 +72,19 @@ export type IconName = keyof typeof icons;
 /** A thin tick is lost at small sizes and on pictures. */
 const BOLD = new Set<IconName>(['check']);
 
-type Props = { name: IconName; size?: keyof typeof iconSize; color?: string; label?: string };
+type Props = {
+  name: IconName;
+  size?: keyof typeof iconSize;
+  /** An exact size in points, over `size`: for an icon drawn large and scaled down, so it stays sharp when it grows. */
+  px?: number;
+  color?: string;
+  label?: string;
+};
 
-export function Icon({ name, size = 'md', color, label }: Props) {
+export function Icon({ name, size = 'md', px: exact, color, label }: Props) {
   const c = useColors();
   const i = icons[name];
-  const px = iconSize[size];
+  const px = exact ?? iconSize[size];
   const tint = color ?? c.text;
   return (
     <SymbolView
