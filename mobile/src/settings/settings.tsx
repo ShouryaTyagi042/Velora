@@ -6,6 +6,8 @@ import { readJSON, writeJSON } from '@/storage';
 export type ReadingDirection = 'horizontal' | 'vertical';
 /** grid: two to a row on a phone. large: one. list: titles beside a small picture. */
 export type LibraryLayout = 'grid' | 'large' | 'list';
+/** Which shorts the feed mixes: all of them, or one kind. */
+export type ShortsKind = 'all' | 'video' | 'anime' | 'comic';
 
 type Settings = {
   readingDirection: ReadingDirection;
@@ -25,6 +27,8 @@ type Settings = {
   setVideoLayout: (l: LibraryLayout) => void;
   comicLayout: LibraryLayout;
   setComicLayout: (l: LibraryLayout) => void;
+  shortsKind: ShortsKind;
+  setShortsKind: (k: ShortsKind) => void;
 };
 
 const SettingsContext = createContext<Settings | null>(null);
@@ -39,6 +43,7 @@ type Stored = {
   comicSortOrder?: SortOrder;
   videoLayout?: LibraryLayout;
   comicLayout?: LibraryLayout;
+  shortsKind?: ShortsKind;
 };
 
 /** App-wide preferences, persisted on the device. */
@@ -50,6 +55,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     comicSort: 'recent',
     videoLayout: 'grid',
     comicLayout: 'grid',
+    shortsKind: 'all',
   });
 
   useEffect(() => {
@@ -80,6 +86,8 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       setVideoLayout: (l: LibraryLayout) => save({ videoLayout: l }),
       comicLayout: stored.comicLayout,
       setComicLayout: (l: LibraryLayout) => save({ comicLayout: l }),
+      shortsKind: stored.shortsKind,
+      setShortsKind: (k: ShortsKind) => save({ shortsKind: k }),
     };
   }, [stored]);
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;

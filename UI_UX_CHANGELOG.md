@@ -58,6 +58,7 @@ Where it disagrees with the sections below, this one is current.
 | Player: back button beside Next, as a music player's: starts the film again a few seconds in, goes to the one before at its start | Asked for. There was a way forward through an actor's films or a series, and none back |
 | Cards: a heart and a bookmark in the top corner for Favourites and Watch later | Asked for. Whether something was saved was only on its details page |
 | Actor and series pages: the button at the top right is the actor's picture, 64 pt in a ring, and opens their profile: picture, count, Favourites and Watch later rows of their items, and Change cover video | Asked for. A sheet, not more rows on the page: the page stays their whole list, and what is saved of theirs is one press away from wherever it is scrolled to, since the button stays in the corner. Tag pages keep the icon, having no picture of their own |
+| Shorts: All / Videos / Anime / Comics along the top over a short scrim, kept between visits; comics' page bars moved below them | Asked for. Anime only once there is some, so an empty choice isn't offered |
 | Over a hundred actors: a find field on Actors, a Recently added order, twenty at most on Search | A wheel finds a letter, not a name, and a row of a hundred cards is never scrolled to its end |
 | Layout button beside sorting: Grid, Large, List | Asked for: two to a row, one to a row, titles with small pictures |
 

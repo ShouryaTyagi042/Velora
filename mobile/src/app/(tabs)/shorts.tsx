@@ -10,6 +10,7 @@ import { EmptyView } from '@/components/EmptyView';
 import { ErrorView } from '@/components/ErrorView';
 import { IconButton } from '@/components/IconButton';
 import { Loading } from '@/components/Loading';
+import { TextTabs, type TextTab } from '@/components/TextTabs';
 import { haptic } from '@/haptics';
 import { useActive } from '@/hooks/useActive';
 import { useAsync } from '@/hooks/useAsync';
@@ -17,13 +18,16 @@ import { useKeys } from '@/hooks/useKeys';
 import { ComicShort } from '@/shorts/ComicShort';
 import { useShortsPool } from '@/shorts/useShortsPool';
 import { VideoShort } from '@/shorts/VideoShort';
-import { palette, radius, scrim, space, useTabInset, useWide } from '@/theme/theme';
+import { useActors } from '@/hooks/useActors';
+import { useSettings, type ShortsKind } from '@/settings/settings';
+import { hitTarget, palette, radius, scrim, space, useTabInset, useWide } from '@/theme/theme';
 
 type Feed = { seed: string; items: ShortItem[]; cursor?: string };
 type Viewable = { index?: number | null; isViewable: boolean };
 
 /**
- * Shorts: a vertical swipe feed mixing film clips and comic page runs, shuffled by a session seed.
+ * Shorts: a vertical swipe feed mixing film clips and comic page runs, shuffled by a session seed,
+ * or of one kind only, chosen along the top.
  * The button, or pulling down at the top, shuffles again. Nothing here writes progress: browsing isn't watching.
  */
 export default function Shorts() {
@@ -34,10 +38,17 @@ export default function Shorts() {
   const [at, setAt] = useState({ seed: '', index: 0 });
   const active = useActive(); // tabs can mount before they are ever shown
   const [muted, setMuted] = useState(true); // sound is the user's choice, not a surprise
+  // Which kind the feed shows. Anime is offered once there is some.
+  const { shortsKind, setShortsKind } = useSettings();
+  const { actors: series } = useActors('series');
+  const hasAnime = !!series?.length;
+  const kind: ShortsKind = shortsKind === 'anime' && series && !hasAnime ? 'all' : shortsKind;
+  const asked = kind === 'all' ? undefined : kind;
+  const tabs = KINDS.filter((k) => k.value !== 'anime' || hasAnime || kind === 'anime');
 
   // First page through useAsync (no seed: the server shuffles anew each time); later pages of the
   // same seed append.
-  const first = useAsync((signal) => getShorts({ limit: 10 }, { signal }), []);
+  const first = useAsync((signal) => getShorts({ kind: asked, limit: 10 }, { signal }), [asked]);
   const [more, setMore] = useState<Feed | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const base = first.state.data;
@@ -55,7 +66,7 @@ export default function Shorts() {
     if (!feed?.cursor || loadingMore) return;
     setLoadingMore(true);
     try {
-      const page = await getShorts({ seed: feed.seed, cursor: feed.cursor, limit: 10 });
+      const page = await getShorts({ kind: asked, seed: feed.seed, cursor: feed.cursor, limit: 10 });
       setMore({ seed: feed.seed, items: [...feed.items, ...page.items], cursor: page.nextCursor });
     } catch {
       // the next end-reached tries again
@@ -120,7 +131,7 @@ export default function Shorts() {
         item={item}
         active={i === index && active}
         height={height}
-        topInset={insets.top}
+        topInset={insets.top + BAR}
         bottomInset={tabInset}
       />
     );
@@ -132,15 +143,23 @@ export default function Shorts() {
     body = (
       <EmptyView
         icon="shorts"
-        title="No shorts yet"
-        detail="Clips are cut from your films after a scan; comics appear straight away. Pull down to check again."
+        title={
+          kind === 'all' ? 'No shorts yet' : `No ${KINDS.find((k) => k.value === kind)?.label.toLowerCase()} shorts yet`
+        }
+        detail={
+          kind === 'comic'
+            ? 'Comics appear as soon as a scan finds them. Pull down to check again.'
+            : kind === 'all'
+              ? 'Clips are cut from your films after a scan; comics appear straight away. Pull down to check again.'
+              : 'Clips are cut after a scan, a few at a time. Pull down to check again.'
+        }
       />
     );
   else
     body = (
       <FlatList
         ref={list}
-        key={seed}
+        key={`${kind}:${seed}`}
         data={items}
         keyExtractor={(it) => `${it.kind}-${it.mediaId}`}
         renderItem={renderItem}
@@ -169,8 +188,19 @@ export default function Shorts() {
   return (
     <View style={styles.root} onLayout={measure}>
       {body}
+      <View style={[styles.bar, { paddingTop: insets.top, backgroundImage: scrim.down }]} pointerEvents="box-none">
+        <TextTabs
+          tabs={tabs}
+          value={kind}
+          onChange={(k) => {
+            setShortsKind(k);
+            list.current?.scrollToOffset({ offset: 0, animated: false });
+          }}
+          color={palette.dark.text}
+        />
+      </View>
       {items.length > 1 && (
-        <View style={[styles.shuffle, { top: insets.top + space.xl }]}>
+        <View style={[styles.shuffle, { top: insets.top + space.xs }]}>
           <IconButton
             icon="shuffle"
             label="Shuffle shorts"
@@ -205,8 +235,27 @@ export default function Shorts() {
   );
 }
 
+/** The row of kinds along the top; comics' page bars sit below it. */
+const BAR = hitTarget + space.xs;
+const KINDS: TextTab<ShortsKind>[] = [
+  { value: 'all', label: 'All' },
+  { value: 'video', label: 'Videos' },
+  { value: 'anime', label: 'Anime' },
+  { value: 'comic', label: 'Comics' },
+];
+
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: palette.dark.bg },
+  // Room on the right for the shuffle button.
+  bar: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    paddingLeft: space.lg,
+    paddingRight: space.lg + hitTarget + space.md,
+    paddingBottom: space.md,
+  },
   shuffle: { position: 'absolute', right: space.lg, borderRadius: radius.pill, backgroundColor: scrim.badge },
   steps: {
     position: 'absolute',
