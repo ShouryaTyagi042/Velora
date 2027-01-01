@@ -20,6 +20,11 @@ say what to do.
 - Speaker buttons on an actor's, series' or tag's cover video, and on cards in a library's large
   layout. Pressed, it takes the sound from whatever has it; pressed again, it goes quiet. In a
   library only large cards are ever heard: grid and list cards stay silent, whatever the setting.
+- Shorts: a film's short plays its clips one after another, start to end, instead of looping
+  one; Watch from here opens the film where the clip showing is. A bar across the top shows which
+  clip it is on and fills as it plays, as a comic short's does for its pages. The next clip waits
+  loaded in a spare player under the one playing, so one runs into the next without loading. Swipe
+  left or right for the next or the previous clip. Sound on or off carries from clip to clip.
 - `GET /api/shorts`: a video item also has `clips`, every clip of its film in order, each with
   `url`, `startMs` and `durationMs`.
 - Settings, Reading: "Covers in Shorts" starts each comic short with the comic's cover, before its

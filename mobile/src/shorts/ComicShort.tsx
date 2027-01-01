@@ -12,9 +12,10 @@ import { Text } from '@/components/Text';
 import { haptic } from '@/haptics';
 import { openDetails, readComic } from '@/nav';
 import { useSettings } from '@/settings/settings';
-import { hitTarget, palette, radius, scrim, space } from '@/theme/theme';
+import { hitTarget, palette, scrim, space } from '@/theme/theme';
 
 import { Rail, RAIL_SPACE } from './Rail';
+import { Segments } from './Segments';
 
 const c = palette.dark;
 /** Fifteen pages in about the 30 seconds of a film's clip. */
@@ -99,11 +100,7 @@ export function ComicShort({ item, active, height, topInset, bottomInset }: Prop
           />
         ))}
       </View>
-      <View style={[styles.bars, { top: topInset + space.sm }]} pointerEvents="none">
-        {urls.map((u, i) => (
-          <View key={u} style={[styles.bar, { backgroundColor: i <= page ? c.text : c.progressTrack }]} />
-        ))}
-      </View>
+      <Segments count={urls.length} at={page} top={topInset + space.sm} />
       <View
         style={[styles.bottom, { paddingBottom: bottomInset + space.lg, backgroundImage: scrim.up }]}
         pointerEvents="box-none">
@@ -143,8 +140,6 @@ const styles = StyleSheet.create({
   root: { width: '100%', backgroundColor: c.bg },
   flex: { flex: 1 },
   zones: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, flexDirection: 'row' },
-  bars: { position: 'absolute', left: space.md, right: space.md, flexDirection: 'row', gap: space.xs },
-  bar: { flex: 1, height: 3, borderRadius: radius.pill },
   bottom: {
     position: 'absolute',
     left: 0,

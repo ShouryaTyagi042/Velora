@@ -80,7 +80,7 @@ export default function Shorts() {
 
   const { ids: binned } = useBinned();
   const items = useMemo(() => (feed?.items ?? []).filter((i) => !binned.has(i.mediaId)), [feed, binned]);
-  const { playerFor } = useShortsPool(items, index, active, muted);
+  const { viewsFor, stepOf, move } = useShortsPool(items, index, active, muted);
 
   // Warm the next comic's pages so it opens instantly.
   useEffect(() => {
@@ -120,8 +120,11 @@ export default function Shorts() {
     item.kind === 'video' ? (
       <VideoShort
         item={item}
-        player={playerFor(i)}
+        views={viewsFor(i)}
+        step={stepOf(i)}
+        onStep={(by) => i === index && move(by)}
         height={height}
+        topInset={insets.top + BAR}
         muted={muted}
         onToggleMute={() => setMuted((m) => !m)}
         bottomInset={tabInset}

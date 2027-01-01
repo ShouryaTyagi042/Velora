@@ -9,6 +9,8 @@ Where it disagrees with the sections below, this one is current.
 
 | Change | Why |
 |---|---|
+| A film's clips in Shorts join without a pause (the next waits loaded underneath), and swipe sideways to move between them | A pause at each join made one film feel like several; up and down is already the next short, so across is the next part |
+| A film's short goes on through its clips, with a bar across the top that fills as each plays | One clip over and over looked stuck; the bar says how much is left, as comic shorts' pages do |
 | Speaker button on an actor's cover video and on large library cards; grid and list cards never heard | Sound you chose for one thing, where a card is big enough to be watched; a grid of small cards out loud would be noise |
 | Sound for Home's films (speaker buttons on the top film and the big cards, and a setting) and for cards (a setting), off by default; one thing heard at a time, Home's films ahead of cards | Sometimes you want to hear what's playing, but never by surprise; several at once would be noise, and a speaker you tap has to win |
 | Home's top film and big cards turn through the film's clips | Looping one clip looked stuck, unlike the smaller cards |
