@@ -173,6 +173,9 @@ say what to do.
 
 ### Changed
 
+- Actors tab: the list is sorted and cut into letters once per change of actors, search or order,
+  not on every render, and the letter keys are worked out once per actor rather than per
+  comparison. Same order as before.
 - Sorting by title counts numbers: "Episode 2" comes before "Episode 10". It takes effect with the
   first scan, which runs when the server starts.
 - Second app redesign, around actors: charcoal palette, Instrument Sans (bundled, OFL), no pill

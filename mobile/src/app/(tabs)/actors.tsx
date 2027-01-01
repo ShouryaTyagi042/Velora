@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { FlatList, StyleSheet, View } from 'react-native';
 import Animated, { interpolate, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -20,7 +20,7 @@ import { useActive } from '@/hooks/useActive';
 import { MAX_LIVE, useActorClips } from '@/hooks/useActorClips';
 import { useActors } from '@/hooks/useActors';
 import { WORDS, type Filing } from '@/library/kinds';
-import { byLetter, letterOf } from '@/library/letters';
+import { byLetter, letterOf, letterStarts } from '@/library/letters';
 import { matching } from '@/library/match';
 import { useRescan } from '@/library/useRescan';
 import type { ActorOrder } from '@/nav';
@@ -72,12 +72,19 @@ function Library({ filing, order, way }: { filing: Filing; order: ActorOrder; wa
   const [find, setFind] = useState('');
   const finding = find.trim() !== '';
   const total = actors?.length ?? 0;
-  const people = matching(byLetter(actors ?? []), find);
-  const letters = [...new Set(people.map((a) => letterOf(a.name)))];
-  if (order === 'count') people.sort((a, b) => b.videoCount - a.videoCount);
-  if (order === 'recent') people.sort((a, b) => (b.addedAt ?? '').localeCompare(a.addedAt ?? ''));
-  // Each sort above runs its natural way; the other way is the same list turned around.
-  if (way !== naturalOrder(ORDERS.find((o) => o.value === order))) people.reverse();
+  // Only when the list, the search or the order changes: this screen draws again at every step of a
+  // scroll and every letter the wheel passes, and sorting hundreds of names each time made it stutter.
+  const { people, letters, starts } = useMemo(() => {
+    const list = matching(byLetter(actors ?? []), find);
+    const letters = [...new Set(list.map((a) => letterOf(a.name)))];
+    if (order === 'count') list.sort((a, b) => b.videoCount - a.videoCount);
+    // ISO dates sort as plain strings.
+    if (order === 'recent')
+      list.sort((a, b) => ((b.addedAt ?? '') > (a.addedAt ?? '') ? 1 : b.addedAt === a.addedAt ? 0 : -1));
+    // Each sort above runs its natural way; the other way is the same list turned around.
+    if (way !== naturalOrder(ORDERS.find((o) => o.value === order))) list.reverse();
+    return { people: list, letters, starts: letterStarts(list) };
+  }, [actors, find, order, way]);
   // Letters lead nowhere in a list that isn't in their order.
   const lettered = order === 'name' && way === 'asc' && !finding && letters.length > 1;
 
@@ -98,11 +105,7 @@ function Library({ filing, order, way }: { filing: Filing; order: ActorOrder; wa
   const [row, setRow] = useState({ kind, height: 0 });
   const [barHeight, setBarHeight] = useState(0);
   const measured = row.kind === kind && row.height > 0 && barHeight > 0;
-  const startOf = (letter: string) =>
-    Math.max(
-      people.findIndex((a) => letterOf(a.name) === letter),
-      0,
-    );
+  const startOf = (letter: string) => starts.get(letter) ?? 0;
   const goTo = (letter: string) => {
     const index = Math.floor(startOf(letter) / columns);
     if (index === 0) cards.current?.scrollToOffset({ offset: 0, animated: false });

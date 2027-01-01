@@ -6,8 +6,25 @@ export function letterOf(name: string): string {
   return first >= 'A' && first <= 'Z' ? first : '#';
 }
 
-/** By name, each letter's people together and # last. */
+const names = new Intl.Collator('en');
+
+/**
+ * By name, each letter's people together and # last. Each name's letter is worked out once, not at
+ * every comparison: with hundreds of actors a sort makes thousands of them.
+ */
 export function byLetter(actors: Actor[]): Actor[] {
-  const key = (a: Actor) => letterOf(a.name).replace('#', 'ZZ');
-  return [...actors].sort((a, b) => key(a).localeCompare(key(b), 'en') || a.name.localeCompare(b.name));
+  return actors
+    .map((a) => ({ a, key: letterOf(a.name).replace('#', 'ZZ') }))
+    .sort((x, y) => (x.key < y.key ? -1 : x.key > y.key ? 1 : names.compare(x.a.name, y.a.name)))
+    .map((x) => x.a);
+}
+
+/** Where each letter's people start in a list in letter order. */
+export function letterStarts(actors: Actor[]): Map<string, number> {
+  const starts = new Map<string, number>();
+  actors.forEach((a, i) => {
+    const l = letterOf(a.name);
+    if (!starts.has(l)) starts.set(l, i);
+  });
+  return starts;
 }
