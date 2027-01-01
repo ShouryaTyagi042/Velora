@@ -9,6 +9,7 @@ Where it disagrees with the sections below, this one is current.
 
 | Change | Why |
 |---|---|
+| Sound for Home's films (speaker buttons on the top film and the big cards, and a setting) and for cards (a setting), off by default; one thing heard at a time, Home's films ahead of cards | Sometimes you want to hear what's playing, but never by surprise; several at once would be noise, and a speaker you tap has to win |
 | Actors and series on a video's page sit in one row that scrolls sideways, running to the screen's edges | Wrapped like tags they piled up and pushed the rest of the page down; a name cut off at the edge shows there's more |
 | Heart and bookmark drawn at their largest size and shown smaller | Stretched past the size they were drawn at, they blurred as they grew |
 | Changing icons spring from smaller instead of zooming in from nothing | The layout button's icon could stay at nothing after a change of layout |

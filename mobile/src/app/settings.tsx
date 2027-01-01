@@ -136,6 +136,26 @@ export default function Settings() {
             {...webThumb}
           />
         </Row>
+        <Row
+          label="Sound on Home’s films"
+          detail="The film at the top of Home and its big cards. Also their speaker buttons.">
+          <Switch
+            value={s.heroSound}
+            onValueChange={s.setHeroSound}
+            accessibilityLabel="Sound on Home’s films"
+            trackColor={{ true: c.accent, false: c.border }}
+            {...webThumb}
+          />
+        </Row>
+        <Row label="Sound on cards" detail="Clips playing on cards. One card is heard at a time.">
+          <Switch
+            value={s.cardSound}
+            onValueChange={s.setCardSound}
+            accessibilityLabel="Sound on cards"
+            trackColor={{ true: c.accent, false: c.border }}
+            {...webThumb}
+          />
+        </Row>
       </Section>
       <Section title="Reading">
         <Row label="Turn pages" detail="Also in the reader’s motion controls.">

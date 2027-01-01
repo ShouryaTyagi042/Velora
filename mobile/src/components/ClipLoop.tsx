@@ -1,10 +1,12 @@
-import { useVideoPlayer, VideoView } from 'expo-video';
+import { useVideoPlayer, VideoView, type VideoPlayer } from 'expo-video';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { authedSource } from '@/api/client';
 import { absolute } from '@/api/shorts';
+import { useSoundTurn } from '@/live/sound';
+import { useSettings } from '@/settings/settings';
 import { fill } from '@/theme/theme';
 
 /** Long enough to pass a card by without starting a player for it. */
@@ -17,14 +19,16 @@ const stayFor = () => 6000 + Math.random() * 4000;
 type Layer = { n: number; url: string };
 
 /**
- * Silent clips, one fading into another every few seconds, filling whatever it is put in. What is
+ * Clips, one fading into another every few seconds, filling whatever it is put in. What is
  * behind it shows until the first one plays. Mount it only while it can be seen: each clip is a
- * native player.
+ * native player. Silent unless the user turned on sound for cards, and then only one card is heard.
  */
 export function ClipLoop({ clips }: { clips: string[] }) {
   const [shown, setShown] = useState<Layer>({ n: 0, url: clips[0] });
   const [next, setNext] = useState<Layer | null>(null);
   const [settled, setSettled] = useState(false);
+  const { cardSound } = useSettings();
+  const heard = useSoundTurn(cardSound && settled);
 
   useEffect(() => {
     const t = setTimeout(() => setSettled(true), SETTLE_MS);
@@ -51,6 +55,8 @@ export function ClipLoop({ clips }: { clips: string[] }) {
     <Clip
       key={l.n}
       url={l.url}
+      // The one coming in stays quiet until it covers the other: never two sounds at once.
+      sound={heard && l.n === shown.n}
       onCovering={() => {
         if (l.n === shown.n) return;
         setShown(l);
@@ -60,13 +66,14 @@ export function ClipLoop({ clips }: { clips: string[] }) {
   ));
 }
 
-function Clip({ url, onCovering }: { url: string; onCovering: () => void }) {
+function Clip({ url, sound, onCovering }: { url: string; sound: boolean; onCovering: () => void }) {
   const player = useVideoPlayer(authedSource(absolute(url)), (p) => {
     p.muted = true;
     p.loop = true;
     p.audioMixingMode = 'mixWithOthers';
     p.bufferOptions = { preferredForwardBufferDuration: 5 }; // most of the clip is never seen
   });
+  useSound(player, sound);
   const opacity = useSharedValue(0);
   const [ready, setReady] = useState(false);
   const covering = useEffectEvent(onCovering);
@@ -91,4 +98,14 @@ function Clip({ url, onCovering }: { url: string; onCovering: () => void }) {
       />
     </Animated.View>
   );
+}
+
+/** Heard or not; heard, it lowers other apps' sound rather than playing over it. */
+export function useSound(player: VideoPlayer, sound: boolean) {
+  useEffect(() => hear(player, sound), [player, sound]);
+}
+
+function hear(p: VideoPlayer, sound: boolean) {
+  p.audioMixingMode = sound ? 'duckOthers' : 'mixWithOthers';
+  p.muted = !sound;
 }

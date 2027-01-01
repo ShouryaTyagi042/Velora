@@ -7,35 +7,43 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 
 import { authedSource } from '@/api/client';
 import { absolute, type VideoShortItem } from '@/api/shorts';
+import { useSound } from '@/components/ClipLoop';
+import { useSoundTurn } from '@/live/sound';
 import { fill, useReduceMotion } from '@/theme/theme';
 
 const FADE_MS = 300;
 /** A clip that isn't playing by now comes in as its poster. */
 const GIVE_UP_MS = 4000;
-
 type Props = {
   /** What shows. */
   film: VideoShortItem;
   /** What should: the same, or the one that was asked for next. */
   wanted: VideoShortItem;
   run: boolean;
+  /** Heard, not silent. */
+  sound?: boolean;
   /** `wanted` has taken over the picture, and is to be `film` from now on. */
   onShow: (film: VideoShortItem) => void;
 };
 
 /**
- * A film's clip, silent and looping while `run`, filling what it is put in; its poster until that
+ * A film's clip, looping (silent unless `sound`) while `run`, filling what it is put in; its poster until that
  * starts. Another film loads out of sight while this one goes on playing, and fades in once it moves:
  * no poster and no frozen first frame in between.
  */
-export function FilmClip({ film, wanted, run, onShow }: Props) {
+export function FilmClip({ film, wanted, run, sound = false, onShow }: Props) {
+  // Ahead of the cards: its sound was asked for here.
+  const heard = useSoundTurn(sound && run, true);
   const layers = film.clipUrl === wanted.clipUrl ? [film] : [film, wanted];
-  return layers.map((f, i) => <Layer key={f.clipUrl} item={f} run={run} over={i > 0} onCovering={() => onShow(f)} />);
+  return layers.map((f, i) => (
+    // The one coming in stays quiet until it has taken over.
+    <Layer key={f.clipUrl} item={f} run={run} over={i > 0} sound={heard && i === 0} onCovering={() => onShow(f)} />
+  ));
 }
 
-type LayerProps = { item: VideoShortItem; run: boolean; over: boolean; onCovering: () => void };
+type LayerProps = { item: VideoShortItem; run: boolean; over: boolean; sound: boolean; onCovering: () => void };
 
-function Layer({ item, run, over, onCovering }: LayerProps) {
+function Layer({ item, run, over, sound, onCovering }: LayerProps) {
   const reduce = useReduceMotion();
   const [frame, setFrame] = useState(false);
   const [moved, setMoved] = useState(false);
@@ -44,11 +52,12 @@ function Layer({ item, run, over, onCovering }: LayerProps) {
   const player = useVideoPlayer(authedSource(absolute(item.clipUrl)), (p) => {
     p.muted = true;
     p.loop = true;
-    p.audioMixingMode = 'mixWithOthers'; // muted, so it never interrupts the user's music
+    p.audioMixingMode = 'mixWithOthers'; // muted until asked, so it never interrupts the user's music
   });
   useEventListener(player, 'playingChange', ({ isPlaying }) => {
     if (isPlaying) setMoved(true);
   });
+  useSound(player, sound);
   const on = run && !reduce;
   useEffect(() => {
     if (!on) return;

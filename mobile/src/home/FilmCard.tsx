@@ -6,6 +6,7 @@ import { IconButton } from '@/components/IconButton';
 import { OnPicture } from '@/components/OnPicture';
 import { SectionHeader } from '@/components/SectionHeader';
 import { openDetails } from '@/nav';
+import { useSettings } from '@/settings/settings';
 import { radius, space, useColors, useGutter, useWide } from '@/theme/theme';
 
 import { FilmClip } from './FilmClip';
@@ -26,16 +27,23 @@ export function FilmCard({ title, item: wanted, active, onShuffle, onLayout }: P
   const wide = useWide();
   const gutter = useGutter();
   const [item, setItem] = useState(wanted);
+  const { heroSound, setHeroSound } = useSettings();
   return (
     <View onLayout={onLayout} style={styles.section}>
       <SectionHeader title={title}>
         <View style={styles.shuffle}>
           <IconButton
+            icon={heroSound ? 'sound' : 'mute'}
+            label={heroSound ? `${title}: mute` : `${title}: play with sound`}
+            onPress={() => setHeroSound(!heroSound)}
+            color={c.textMuted}
+          />
+          <IconButton
             icon="shuffle"
             label={`${title}: show another`}
             onPress={onShuffle}
             color={c.textMuted}
-            disabled={item !== wanted}
+            disabled={item.mediaId !== wanted.mediaId}
           />
         </View>
       </SectionHeader>
@@ -54,7 +62,7 @@ export function FilmCard({ title, item: wanted, active, onShuffle, onLayout }: P
             opacity: pressed ? 0.75 : 1,
           },
         ]}>
-        <FilmClip film={item} wanted={wanted} run={active} onShow={setItem} />
+        <FilmClip film={item} wanted={wanted} run={active} sound={heroSound} onShow={setItem} />
         {/* “Episode 1” says little without its series. */}
         <OnPicture title={item.title} detail={item.anime ? item.actors?.[0] : undefined} />
       </Pressable>
@@ -64,6 +72,6 @@ export function FilmCard({ title, item: wanted, active, onShuffle, onLayout }: P
 
 const styles = StyleSheet.create({
   section: { gap: space.xs },
-  shuffle: { marginRight: -space.sm },
+  shuffle: { flexDirection: 'row', marginRight: -space.sm },
   frame: { borderRadius: radius.md, overflow: 'hidden' },
 });

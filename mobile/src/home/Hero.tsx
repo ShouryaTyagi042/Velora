@@ -6,6 +6,7 @@ import { Button } from '@/components/Button';
 import { IconButton } from '@/components/IconButton';
 import { Text } from '@/components/Text';
 import { openDetails, playVideo } from '@/nav';
+import { useSettings } from '@/settings/settings';
 import { fadeInto, scrim, space, useColors, useGutter, useWide } from '@/theme/theme';
 
 import { FilmClip } from './FilmClip';
@@ -27,7 +28,7 @@ type Props = {
 
 /**
  * A film picked at random, across the top of Home and fading into the page like an actor's picture
- * on theirs: its poster, then a muted looping clip.
+ * on theirs: its poster, then a looping clip, muted unless the user turned its sound on.
  */
 export function Hero({ item: wanted, active, onShuffle }: Props) {
   const c = useColors();
@@ -35,9 +36,10 @@ export function Hero({ item: wanted, active, onShuffle }: Props) {
   const gutter = useGutter();
   const height = useHeroHeight();
   const [item, setItem] = useState(wanted);
+  const { heroSound, setHeroSound } = useSettings();
   return (
     <View style={{ height, backgroundColor: c.surfaceAlt }}>
-      <FilmClip film={item} wanted={wanted} run={active} onShow={setItem} />
+      <FilmClip film={item} wanted={wanted} run={active} sound={heroSound} onShow={setItem} />
       <View style={[styles.top, { backgroundImage: scrim.down }]} pointerEvents="none" />
       <View style={[styles.fade, { backgroundImage: fadeInto(c.bg, 25) }]} pointerEvents="none" />
       {/* The picture opens the film too, for a thumb; Details says so to everyone else. */}
@@ -72,7 +74,17 @@ export function Hero({ item: wanted, active, onShuffle }: Props) {
             onPress={() => openDetails(item.mediaId)}
           />
           <View style={styles.shuffle}>
-            <IconButton icon="shuffle" label="Pick another film" onPress={onShuffle} disabled={item !== wanted} />
+            <IconButton
+              icon={heroSound ? 'sound' : 'mute'}
+              label={heroSound ? 'Mute the film' : 'Play the film with sound'}
+              onPress={() => setHeroSound(!heroSound)}
+            />
+            <IconButton
+              icon="shuffle"
+              label="Pick another film"
+              onPress={onShuffle}
+              disabled={item.mediaId !== wanted.mediaId}
+            />
           </View>
         </View>
       </View>
@@ -99,5 +111,5 @@ const styles = StyleSheet.create({
   big: { fontSize: 52, lineHeight: 58, letterSpacing: -1.6, maxWidth: 900 },
   actions: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   play: { minWidth: 120 },
-  shuffle: { marginLeft: 'auto', marginRight: -space.sm },
+  shuffle: { flexDirection: 'row', marginLeft: 'auto', marginRight: -space.sm },
 });

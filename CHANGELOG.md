@@ -13,6 +13,10 @@ say what to do.
 
 ### Added
 
+- Settings, Watching: "Sound on Home's films" and "Sound on cards", both off by default. The film
+  at the top of Home, Something to watch and Anime to watch also have speaker buttons. Only one
+  thing is heard at a time: Home's films go ahead of any card, and among cards the first to start
+  keeps it until it stops. Heard, a clip lowers other apps' sound instead of playing over it.
 - `GET /api/shorts`: a video item also has `clips`, every clip of its film in order, each with
   `url`, `startMs` and `durationMs`.
 - Settings, Reading: "Covers in Shorts" starts each comic short with the comic's cover, before its

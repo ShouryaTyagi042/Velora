@@ -32,6 +32,12 @@ type Settings = {
   /** Comic shorts open on the comic's cover, before the pages picked from inside it. */
   shortsCovers: boolean;
   setShortsCovers: (on: boolean) => void;
+  /** The films on Home, across the top and on its big cards, play with their sound. */
+  heroSound: boolean;
+  setHeroSound: (on: boolean) => void;
+  /** A card's clips play with their sound: one card at a time. */
+  cardSound: boolean;
+  setCardSound: (on: boolean) => void;
 };
 
 const SettingsContext = createContext<Settings | null>(null);
@@ -48,6 +54,8 @@ type Stored = {
   comicLayout?: LibraryLayout;
   shortsKind?: ShortsKind;
   shortsCovers?: boolean;
+  heroSound?: boolean;
+  cardSound?: boolean;
 };
 
 /** App-wide preferences, persisted on the device. */
@@ -61,6 +69,8 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     comicLayout: 'grid',
     shortsKind: 'all',
     shortsCovers: false,
+    heroSound: false,
+    cardSound: false,
   });
 
   useEffect(() => {
@@ -95,6 +105,10 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       setShortsKind: (k: ShortsKind) => save({ shortsKind: k }),
       shortsCovers: stored.shortsCovers,
       setShortsCovers: (on: boolean) => save({ shortsCovers: on }),
+      heroSound: stored.heroSound,
+      setHeroSound: (on: boolean) => save({ heroSound: on }),
+      cardSound: stored.cardSound,
+      setCardSound: (on: boolean) => save({ cardSound: on }),
     };
   }, [stored]);
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
