@@ -1,6 +1,7 @@
 import { Image } from 'expo-image';
 import { useState } from 'react';
 import { StyleSheet, View, type ViewStyle } from 'react-native';
+import Animated, { LayoutAnimationConfig, ZoomIn, ZoomOut } from 'react-native-reanimated';
 
 import { authedSource } from '@/api/client';
 import { thumbnailUrl, type Media } from '@/api/media';
@@ -14,6 +15,9 @@ import { MediaLoop } from './MediaLoop';
 import { OnPicture } from './OnPicture';
 import { ProgressBar } from './ProgressBar';
 import { Text } from './Text';
+
+const BADGE_IN = ZoomIn.springify().damping(12).stiffness(260);
+const BADGE_OUT = ZoomOut.duration(150);
 
 /** The card/detail image: the thumbnail when there is one, a kind icon while pending or on error. */
 export function Poster({
@@ -94,20 +98,21 @@ export function Poster({
           <Icon name="play" color={palette.dark.text} />
         </View>
       )}
-      {(favorite || later) && (
+      {/* Always there, so a badge added later springs in and one shown with the card does not. */}
+      <LayoutAnimationConfig skipEntering>
         <View style={styles.saved} pointerEvents="none">
           {favorite && (
-            <View style={styles.mark}>
+            <Animated.View style={styles.mark} entering={BADGE_IN} exiting={BADGE_OUT}>
               <Icon name="favoriteOn" size="sm" color={palette.dark.text} label="Favourite" />
-            </View>
+            </Animated.View>
           )}
           {later && (
-            <View style={styles.mark}>
+            <Animated.View style={styles.mark} entering={BADGE_IN} exiting={BADGE_OUT}>
               <Icon name="laterOn" size="sm" color={palette.dark.text} label="Watch later" />
-            </View>
+            </Animated.View>
           )}
         </View>
-      )}
+      </LayoutAnimationConfig>
       {!large && media.progress?.completed && (
         <View style={[styles.badge, styles.done]}>
           <Icon name="check" size="sm" color={palette.dark.text} />

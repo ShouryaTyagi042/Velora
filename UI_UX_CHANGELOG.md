@@ -10,6 +10,7 @@ Where it disagrees with the sections below, this one is current.
 | Change | Why |
 |---|---|
 | Buttons give under the finger and spring back | A press is felt before what it starts has happened |
+| Favourite: the heart fills from its middle, grows and sends out a ring. Watch later: the bookmark fills top-down and shakes | Each gesture says what was done, so the change of icon isn't missed |
 | Shuffle turns once around when pressed; play/pause and other changing icons zoom in | The new pick reads as rolled, and the new state as new |
 | Coming back from the player keeps a long list as long as it was | It fell back to one page when the first page had changed, and the scroll position with it |
 | Home's comic rows (Favourite comics, Read later) fill even with many saved videos | They shared one page of 24 with the video rows |

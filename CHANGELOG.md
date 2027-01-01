@@ -176,6 +176,9 @@ say what to do.
 - Buttons give a little under the finger and spring back. Shuffle and refresh icons turn once
   around on a press, and play, pause and other icons that change zoom in. Still when Reduce Motion
   is on.
+- Favourite fills its heart from the middle, grows and throws out a ring; Watch later fills its
+  bookmark from the top while it shakes. A saved badge on a card springs in when it is added.
+  Still when Reduce Motion is on.
 - Actors tab: the list is sorted and cut into letters once per change of actors, search or order,
   not on every render, and the letter keys are worked out once per actor rather than per
   comparison. Same order as before.
