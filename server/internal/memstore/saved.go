@@ -163,7 +163,7 @@ func (s *Store) SetPortrait(ctx context.Context, owner int64, actor, id string, 
 	}
 	kept := ""
 	if keepPicture {
-		for _, c := range s.listActors(owner) {
+		for _, c := range s.listActors(owner, e.m.Anime) {
 			if c.Name != actor || c.Portrait == nil {
 				continue
 			}

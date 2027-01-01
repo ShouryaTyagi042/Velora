@@ -16,8 +16,13 @@ type actorList struct {
 	Items []media.ActorCount `json:"items"`
 }
 
+// list returns the actors; with kind=anime, the series.
 func (h *actorHandlers) list(w http.ResponseWriter, r *http.Request) error {
-	items, err := h.repo.ListActors(r.Context(), userID(r))
+	kind, err := askedKind(r.URL.Query())
+	if err != nil {
+		return err
+	}
+	items, err := h.repo.ListActors(r.Context(), userID(r), kind == media.KindAnime)
 	if err != nil {
 		return err
 	}

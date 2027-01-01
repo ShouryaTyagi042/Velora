@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -47,13 +48,23 @@ func decodeCursor(s string) (*media.Cursor, error) {
 	return &c, nil
 }
 
+// askedKind reads the kind a request narrows itself to; "" is any.
+func askedKind(q url.Values) (media.Kind, error) {
+	k := media.Kind(q.Get("kind"))
+	if k != "" && !k.Askable() {
+		return "", validation("kind must be video, anime, video,anime or comic")
+	}
+	return k, nil
+}
+
 func (h *mediaHandlers) list(w http.ResponseWriter, r *http.Request) error {
 	q := r.URL.Query()
-	f := media.ListFilter{Kind: media.Kind(q.Get("kind")), Actor: q.Get("actor"), Query: strings.TrimSpace(q.Get("q")),
-		Tag: strings.TrimSpace(q.Get("tag")), List: media.SavedList(q.Get("list"))}
-	if f.Kind != "" && !f.Kind.Valid() {
-		return validation("kind must be video or comic")
+	kind, err := askedKind(q)
+	if err != nil {
+		return err
 	}
+	f := media.ListFilter{Kind: kind, Actor: q.Get("actor"), Query: strings.TrimSpace(q.Get("q")),
+		Tag: strings.TrimSpace(q.Get("tag")), List: media.SavedList(q.Get("list"))}
 	if q.Has("actor") && (strings.TrimSpace(f.Actor) == "" || len(f.Actor) > maxActorLen) {
 		return validation("actor must be non-empty and at most %d bytes", maxActorLen)
 	}

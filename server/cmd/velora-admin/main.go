@@ -71,7 +71,7 @@ func run(args []string) error {
 		fmt.Printf("created user %q (id %d)\n", u.Username, u.ID)
 		// Media is per account (ADR 016): say where this user's goes.
 		if dir := os.Getenv("VELORA_MEDIA_DIR"); dir != "" {
-			fmt.Printf("their media goes in %s (movies/ and comics/), then rescan\n", filepath.Join(dir, u.Username))
+			fmt.Printf("their media goes in %s (movies/, anime/ and comics/), then rescan\n", filepath.Join(dir, u.Username))
 		}
 	case "set-password":
 		if err := svc.SetPassword(ctx, username, password); err != nil {

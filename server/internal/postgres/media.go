@@ -55,7 +55,7 @@ const tagsJSON = `coalesce((
 func selectMedia(extra string) string {
 	return `select m.id, m.owner_id, m.fingerprint, m.kind, m.title, m.rel_path, m.mime_type, m.size_bytes,
 	m.mod_time, m.added_at, cm.page_count, ` + actorsJSON + `, ` + tagsJSON + `,
-	m.favorited_at is not null, m.watch_later_at is not null,
+	m.favorited_at is not null, m.watch_later_at is not null, m.anime,
 	vm.extracted_at is not null, vm.duration_ms, vm.width, vm.height, vm.codec, vm.fps, vm.thumbnail_path,
 	case when vm.preview_source_mod_time = m.mod_time then vm.preview_path end,
 	case when vm.storyboard_source_mod_time = m.mod_time then vm.storyboard_path end, vm.storyboard, m.binned_at,
@@ -90,7 +90,7 @@ func scanMedia(row scanner, extra ...any) (media.Media, error) {
 		unreadable bool
 	)
 	dest := append([]any{&id, &m.OwnerID, &m.Fingerprint, &m.Kind, &m.Title, &m.RelPath, &m.MimeType, &m.SizeBytes,
-		&m.ModTime, &m.AddedAt, &pageCount, &actors, &tags, &m.Favorite, &m.WatchLater,
+		&m.ModTime, &m.AddedAt, &pageCount, &actors, &tags, &m.Favorite, &m.WatchLater, &m.Anime,
 		&extracted, &durationMs, &width, &height, &codec, &fps, &thumb, &preview,
 		&sheet, &sheetJSON, &binnedAt, &clips, &unreadable}, extra...)
 	if err := row.Scan(dest...); err != nil {
@@ -147,10 +147,20 @@ func listWhere(owner int64, f media.ListFilter) (string, []any) {
 		  and ($5::text = '' or exists (
 		      select 1 from media_tags mt join tags t on t.id = mt.tag_id
 		      where mt.media_id = m.id and lower(t.name) = lower($5)))`
+	kind := f.Kind
+	switch f.Kind {
+	case media.KindAnime:
+		kind = media.KindVideo
+		where += ` and m.anime`
+	case media.AllVideo:
+		kind = media.KindVideo
+	case media.KindVideo:
+		where += ` and not m.anime`
+	}
 	if col := savedColumn(f.List); col != "" {
 		where += ` and ` + col + ` is not null`
 	}
-	return where, []any{owner, string(f.Kind), f.Actor, likeEscape(f.Query), f.Tag}
+	return where, []any{owner, string(kind), f.Actor, likeEscape(f.Query), f.Tag}
 }
 
 // savedColumn says when an item was put on a list; "" for no list.
@@ -200,7 +210,7 @@ func (r *MediaRepo) List(ctx context.Context, owner int64, f media.ListFilter) (
 		}
 		extra = ", " + key
 	}
-	order := ` order by lower(m.title), m.id`
+	order := ` order by m.sort_title, m.id`
 	if key != "" {
 		order = ` order by ` + key + ` desc, m.id desc`
 	}
@@ -227,7 +237,7 @@ func (r *MediaRepo) List(ctx context.Context, owner int64, f media.ListFilter) (
 		if key != "" {
 			where += ` and (` + key + `, m.id) < ($6, $7)`
 		} else {
-			where += ` and (lower(m.title), m.id) > (lower($6), $7)`
+			where += ` and (m.sort_title, m.id) > ($6, $7)`
 		}
 	}
 	limit := ""
@@ -289,12 +299,12 @@ func (r *MediaRepo) Sync(ctx context.Context, owner int64, found []media.Media, 
 	seenAt = seenAt.UTC().Truncate(time.Microsecond) // Postgres precision; compared below
 	err := inTx(ctx, r.db, func(tx *sql.Tx) error {
 		upsert, err := tx.PrepareContext(ctx, `
-			insert into media (owner_id, fingerprint, kind, title, rel_path, mime_type, size_bytes, mod_time, added_at, last_seen_at)
-			values ($9, $1, $2, $3, $4, $5, $6, $7, $8, $8)
+			insert into media (owner_id, fingerprint, kind, title, rel_path, mime_type, size_bytes, mod_time, added_at, last_seen_at, anime, sort_title)
+			values ($9, $1, $2, $3, $4, $5, $6, $7, $8, $8, $10, $11)
 			on conflict (fingerprint) do update set
 				owner_id = excluded.owner_id, kind = excluded.kind, title = excluded.title, rel_path = excluded.rel_path,
 				mime_type = excluded.mime_type, size_bytes = excluded.size_bytes, mod_time = excluded.mod_time,
-				last_seen_at = excluded.last_seen_at, missing_since = null
+				last_seen_at = excluded.last_seen_at, anime = excluded.anime, sort_title = excluded.sort_title, missing_since = null
 			returning id`)
 		if err != nil {
 			return err
@@ -307,7 +317,7 @@ func (r *MediaRepo) Sync(ctx context.Context, owner int64, found []media.Media, 
 			}
 			var id int64
 			if err := upsert.QueryRowContext(ctx, m.Fingerprint, m.Kind, m.Title, m.RelPath, m.MimeType,
-				m.SizeBytes, m.ModTime, seenAt, owner).Scan(&id); err != nil {
+				m.SizeBytes, m.ModTime, seenAt, owner, m.Anime, m.SortTitle()).Scan(&id); err != nil {
 				return fmt.Errorf("upsert %q: %w", m.RelPath, err)
 			}
 			switch m.Kind {
@@ -389,7 +399,7 @@ func syncFolderActor(ctx context.Context, tx *sql.Tx, mediaID int64, name string
 	return err
 }
 
-func (r *MediaRepo) ListActors(ctx context.Context, owner int64) ([]media.ActorCount, error) {
+func (r *MediaRepo) ListActors(ctx context.Context, owner int64, anime bool) ([]media.ActorCount, error) {
 	// The portrait rule is media.Portrait's: the chosen one, else fewest actors, then added first.
 	rows, err := r.db.QueryContext(ctx, `
 		select a.name, count(*), coalesce(sum(vm.duration_ms), 0), min(m.added_at),
@@ -406,9 +416,9 @@ func (r *MediaRepo) ListActors(ctx context.Context, owner int64) ([]media.ActorC
 		left join actor_portraits ap on ap.owner_id = m.owner_id and ap.actor_id = a.id and ap.media_id = m.id
 		left join actor_portraits pp on pp.owner_id = m.owner_id and pp.actor_id = a.id and pp.picture_media_id = m.id
 		left join actor_faces af on af.owner_id = m.owner_id and af.actor_id = a.id and af.media_id = m.id
-		where m.owner_id = $1
+		where m.owner_id = $1 and m.anime = $2
 		group by a.name
-		order by a.name`, owner)
+		order by a.name`, owner, anime)
 	if err != nil {
 		return nil, err
 	}

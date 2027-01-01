@@ -7,7 +7,7 @@ import (
 
 // ListFilter narrows List. The zero value means "everything".
 type ListFilter struct {
-	Kind  Kind      // "" = any kind
+	Kind  Kind      // "" = any kind; KindVideo leaves anime out, KindAnime is nothing else
 	Actor string    // "" = any actor; matches an actor name exactly, folder or manual
 	Query string    // "" = no search; otherwise a case-insensitive substring of the title, an actor's name or a tag
 	Tag   string    // "" = any; matches a tag's name, whatever its case
@@ -22,7 +22,7 @@ type ListFilter struct {
 type Sort string
 
 const (
-	SortTitle    Sort = "title"    // lower(title), id ascending
+	SortTitle    Sort = "title"    // Media.SortTitle, id ascending
 	SortRecent   Sort = "recent"   // added_at, id descending
 	SortDuration Sort = "duration" // longest first, then id descending; unknown lengths last
 	SortPlayed   Sort = "played"   // last watched or read first, then id descending; never played last
@@ -43,7 +43,7 @@ type Cursor struct {
 
 // CursorAfter is the cursor that continues a list after m.
 func CursorAfter(m Media) Cursor {
-	c := Cursor{Title: m.Title, AddedAt: m.AddedAt, PlayedAt: m.PlayedAt, SavedAt: m.SavedAt, ID: m.ID}
+	c := Cursor{Title: m.SortTitle(), AddedAt: m.AddedAt, PlayedAt: m.PlayedAt, SavedAt: m.SavedAt, ID: m.ID}
 	if m.Video != nil {
 		c.DurationMs = m.Video.DurationMs
 	}
@@ -65,8 +65,9 @@ type Repository interface {
 	// Get returns the owner's item with the given id, or an error wrapping ErrNotFound.
 	Get(ctx context.Context, owner int64, id string) (Media, error)
 
-	// ListActors returns every actor with at least one of the owner's visible videos, by name.
-	ListActors(ctx context.Context, owner int64) ([]ActorCount, error)
+	// ListActors returns every actor with at least one of the owner's visible videos, by name; or, for
+	// anime, every series. A name can be both: each counts only its own videos.
+	ListActors(ctx context.Context, owner int64, anime bool) ([]ActorCount, error)
 	// AddActor links a manual actor to a video. Idempotent. ErrNotFound, ErrNotVideo.
 	AddActor(ctx context.Context, owner int64, mediaID, name string) (Media, error)
 	// RemoveActor unlinks a manual actor. ErrNotFound (no item or no link), ErrFolderActor.

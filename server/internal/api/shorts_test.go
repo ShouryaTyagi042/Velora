@@ -17,7 +17,7 @@ type fakeShorts struct {
 	actors []shorts.ActorClip
 }
 
-func (f fakeShorts) ShortsFeed(_ context.Context, _ int64, _ string, after *shorts.FeedCursor, limit int) ([]shorts.FeedItem, error) {
+func (f fakeShorts) ShortsFeed(_ context.Context, _ int64, _ media.Kind, _ string, after *shorts.FeedCursor, limit int) ([]shorts.FeedItem, error) {
 	start := 0
 	if after != nil {
 		for i, it := range f.items {
@@ -30,7 +30,7 @@ func (f fakeShorts) ShortsFeed(_ context.Context, _ int64, _ string, after *shor
 	return f.items[start:end], nil
 }
 
-func (f fakeShorts) ActorClips(context.Context, int64, int) ([]shorts.ActorClip, error) {
+func (f fakeShorts) ActorClips(context.Context, int64, bool, int) ([]shorts.ActorClip, error) {
 	return f.actors, nil
 }
 

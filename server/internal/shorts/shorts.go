@@ -94,6 +94,7 @@ type FeedItem struct {
 	Clips                []Clip // videos
 	Actors               []string
 	Favorite, WatchLater bool
+	Anime                bool
 	Key                  string // the seeded sort key (for the cursor)
 }
 

@@ -126,7 +126,7 @@ func TestAccountsSyncIndependently(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !hasWarning(rep, "guest/: no movies/ or comics/ folder, left as it was") || rep.Missing != 0 {
+	if !hasWarning(rep, "guest/: no movies/, anime/ or comics/ folder, left as it was") || rep.Missing != 0 {
 		t.Fatalf("report = %+v", rep)
 	}
 	if got := titles(t, store, guest.ID); !slices.Equal(got, []string{"b"}) {

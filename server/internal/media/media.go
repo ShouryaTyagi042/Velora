@@ -6,6 +6,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"path"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -25,11 +27,35 @@ func (k Kind) Valid() bool {
 	return k == KindVideo || k == KindComic
 }
 
+// KindAnime is for asking, never on an item: videos from the anime folder. They are videos in every
+// other way (Media.Kind is KindVideo, Media.Anime is set). Asked for KindVideo, a list leaves them out.
+const KindAnime Kind = "anime"
+
+// AllVideo is for asking too: videos and anime alike.
+const AllVideo Kind = "video,anime"
+
+// Askable reports whether k is a kind lists can be narrowed to.
+func (k Kind) Askable() bool { return k.Valid() || k == KindAnime || k == AllVideo }
+
+// Holds reports whether an item is of the kind asked for; "" is any.
+func (k Kind) Holds(m Media) bool {
+	switch k {
+	case "":
+		return true
+	case KindAnime:
+		return m.Anime
+	case AllVideo:
+		return m.Kind == KindVideo
+	default:
+		return m.Kind == k && !m.Anime
+	}
+}
+
 // ActorSource says who owns an actor link (ADR 013).
 type ActorSource string
 
 const (
-	ActorFromFolder ActorSource = "folder" // from movies/<actor>/; owned by the scanner
+	ActorFromFolder ActorSource = "folder" // from movies/<actor>/ or anime/<series>/; owned by the scanner
 	ActorManual     ActorSource = "manual" // added in the app; owned by the user
 )
 
@@ -90,17 +116,19 @@ type Media struct {
 	Fingerprint string `json:"-"`  // identity across scans: IDFor(RelPath) today (ADR 004)
 	// OwnerID is the account the item belongs to: the user whose folder it was found in
 	// (<library>/<username>/…, ADR 016). Never sent; every read is already scoped to it.
-	OwnerID   int64      `json:"-"`
-	Title     string     `json:"title"`
-	Kind      Kind       `json:"kind"`
-	RelPath   string     `json:"-"` // slash-separated, relative to the library root (starts with the owner's folder); never sent
-	MimeType  string     `json:"mimeType,omitempty"`
-	SizeBytes int64      `json:"sizeBytes"`
-	ModTime   time.Time  `json:"modTime"`
-	AddedAt   time.Time  `json:"addedAt"`
-	Actors    []ActorTag `json:"actors,omitempty"`
-	Comic     *ComicMeta `json:"comic,omitempty"`
-	Video     *VideoMeta `json:"video,omitempty"`
+	OwnerID   int64     `json:"-"`
+	Title     string    `json:"title"`
+	Kind      Kind      `json:"kind"`
+	RelPath   string    `json:"-"` // slash-separated, relative to the library root (starts with the owner's folder); never sent
+	MimeType  string    `json:"mimeType,omitempty"`
+	SizeBytes int64     `json:"sizeBytes"`
+	ModTime   time.Time `json:"modTime"`
+	AddedAt   time.Time `json:"addedAt"`
+	// Anime: a video from the anime folder. Its Actors are the series it belongs to.
+	Anime  bool       `json:"anime,omitempty"`
+	Actors []ActorTag `json:"actors,omitempty"`
+	Comic  *ComicMeta `json:"comic,omitempty"`
+	Video  *VideoMeta `json:"video,omitempty"`
 	// Tags are the owner's own categories, by name.
 	Tags []string `json:"tags,omitempty"`
 	// Favorite and WatchLater: on the owner's lists of those names.
@@ -152,6 +180,30 @@ func IDFor(relPath string) string {
 	sum := sha256.Sum256([]byte(relPath))
 	return hex.EncodeToString(sum[:8])
 }
+
+// SortTitle is what lists sorted by title compare. Numbers count as numbers ("Part 2" before
+// "Part 10"). An episode sorts by its path under the anime folder, so that a series' seasons follow
+// each other even when each has its own "01".
+func (m Media) SortTitle() string {
+	key := m.Title
+	if _, rest, ok := strings.Cut("/"+m.RelPath, "/anime/"); ok && m.Anime {
+		key = strings.TrimSuffix(rest, path.Ext(rest))
+	}
+	key = numbers.ReplaceAllStringFunc(strings.ToLower(key), func(n string) string {
+		return strings.Repeat("0", max(0, numberWidth-len(n))) + n
+	})
+	if r := []rune(key); len(r) > maxSortTitle {
+		key = string(r[:maxSortTitle]) // an index entry has a limit
+	}
+	return key
+}
+
+var numbers = regexp.MustCompile(`[0-9]+`)
+
+const (
+	numberWidth  = 8
+	maxSortTitle = 500
+)
 
 // HasActor reports whether m carries an actor with exactly this name, whatever its source.
 func (m Media) HasActor(name string) bool {

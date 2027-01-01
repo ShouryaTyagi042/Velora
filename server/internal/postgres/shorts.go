@@ -73,23 +73,33 @@ func (r *MediaRepo) ShortClip(ctx context.Context, owner int64, mediaID string, 
 }
 
 // ShortsFeed returns the next page of one owner's seeded feed: every visible comic and every video with
-// current clips, in md5(seed || id) order. The order is a pure function of the seed, so paging
+// current clips (or, of those, the ones of one kind), in md5(seed || id) order. The order is a pure function of the seed, so paging
 // with a (key, id) cursor never repeats or skips, and a new seed is a new shuffle — no state on
 // the server.
-func (r *MediaRepo) ShortsFeed(ctx context.Context, owner int64, seed string, after *shorts.FeedCursor, limit int) ([]shorts.FeedItem, error) {
+func (r *MediaRepo) ShortsFeed(ctx context.Context, owner int64, kind media.Kind, seed string, after *shorts.FeedCursor, limit int) ([]shorts.FeedItem, error) {
 	args := []any{seed, limit, owner}
 	cond := ""
+	switch kind {
+	case media.KindVideo:
+		cond = ` and m.kind = 'video' and not m.anime`
+	case media.AllVideo:
+		cond = ` and m.kind = 'video'`
+	case media.KindAnime:
+		cond = ` and m.anime`
+	case media.KindComic:
+		cond = ` and m.kind = 'comic'`
+	}
 	if after != nil {
 		id, err := strconv.ParseInt(after.ID, 10, 64)
 		if err != nil {
 			return nil, fmt.Errorf("cursor: %w", media.ErrNotFound)
 		}
 		args = append(args, after.Key, id)
-		cond = ` and (md5($1 || m.id::text), m.id) > ($4, $5)`
+		cond += ` and (md5($1 || m.id::text), m.id) > ($4, $5)`
 	}
 	rows, err := r.db.QueryContext(ctx, `
 		select m.id, m.kind, m.title, m.mod_time, coalesce(cm.page_count, 0), md5($1 || m.id::text) as k,
-			`+actorsJSON+`, m.favorited_at is not null, m.watch_later_at is not null
+			`+actorsJSON+`, m.favorited_at is not null, m.watch_later_at is not null, m.anime
 		from media m
 		left join comic_metadata cm on cm.media_id = m.id
 		left join video_metadata vm on vm.media_id = m.id
@@ -114,7 +124,7 @@ func (r *MediaRepo) ShortsFeed(ctx context.Context, owner int64, seed string, af
 			mod time.Time
 			who []byte
 		)
-		if err := rows.Scan(&id, &it.Kind, &it.Title, &mod, &it.PageCount, &it.Key, &who, &it.Favorite, &it.WatchLater); err != nil {
+		if err := rows.Scan(&id, &it.Kind, &it.Title, &mod, &it.PageCount, &it.Key, &who, &it.Favorite, &it.WatchLater, &it.Anime); err != nil {
 			return nil, err
 		}
 		var tags []media.ActorTag
@@ -159,9 +169,9 @@ func (r *MediaRepo) ShortsFeed(ctx context.Context, owner int64, seed string, af
 	return items, nil
 }
 
-// ActorClips returns up to perActor random films of each of the owner's actors, as the clip from the
+// ActorClips returns up to perActor random films of each of the owner's actors (for anime: series), as the clip from the
 // middle of each film, grouped by actor name. Films without current clips are left out.
-func (r *MediaRepo) ActorClips(ctx context.Context, owner int64, perActor int) ([]shorts.ActorClip, error) {
+func (r *MediaRepo) ActorClips(ctx context.Context, owner int64, anime bool, perActor int) ([]shorts.ActorClip, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		select name, id, mod_time, n from (
 			select a.name, m.id, m.mod_time, mid.n, row_number() over (partition by a.id order by random()) as pick
@@ -172,10 +182,10 @@ func (r *MediaRepo) ActorClips(ctx context.Context, owner int64, perActor int) (
 			cross join lateral (
 				select (array_agg(s.n order by s.n))[count(*) / 2 + 1] as n from video_shorts s where s.media_id = m.id
 			) mid
-			where m.owner_id = $1 and mid.n is not null
+			where m.owner_id = $1 and m.anime = $3 and mid.n is not null
 		) picked
 		where pick <= $2
-		order by name, pick`, owner, perActor)
+		order by name, pick`, owner, perActor, anime)
 	if err != nil {
 		return nil, err
 	}

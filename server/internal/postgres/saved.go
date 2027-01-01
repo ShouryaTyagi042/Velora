@@ -205,9 +205,10 @@ func (r *MediaRepo) SetPortrait(ctx context.Context, owner int64, actor, mediaID
 				join video_metadata vm on vm.media_id = m.id and vm.extracted_at is not null and vm.thumbnail_path <> ''
 				left join actor_portraits ap on ap.owner_id = $1 and ap.actor_id = $2
 				where m.owner_id = $1 and m.missing_since is null and m.binned_at is null
+				  and m.anime = (select anime from media where id = $3)
 				order by coalesce(m.id = ap.picture_media_id, false) desc, coalesce(m.id = ap.media_id, false) desc,
 					(select count(*) from media_actors x where x.media_id = m.id), m.added_at, m.id
-				limit 1`, owner, actorID).Scan(&kept)
+				limit 1`, owner, actorID, id).Scan(&kept)
 			if err != nil {
 				return err
 			}

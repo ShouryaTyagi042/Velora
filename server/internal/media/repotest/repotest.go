@@ -64,6 +64,7 @@ func Run(t *testing.T, fresh func(t *testing.T) Store) {
 		"PurgeOnlyFromTheBin":         testPurge,
 		"SavedLists":                  testSaved,
 		"Tags":                        testTags,
+		"AnimeIsApart":                testAnime,
 	}
 	names := make([]string, 0, len(tests))
 	for n := range tests {
@@ -162,7 +163,7 @@ func testRescanIdempotent(t *testing.T, s Store) {
 			t.Errorf("%s changed: %+v -> %+v", title, b, a)
 		}
 	}
-	actors, _ := s.ListActors(context.Background(), owner)
+	actors, _ := s.ListActors(context.Background(), owner, false)
 	if len(actors) != 1 || actors[0].Name != "A" || actors[0].VideoCount != 2 {
 		t.Fatalf("actors = %+v", actors)
 	}
@@ -184,7 +185,7 @@ func testManualSurvivesRescan(t *testing.T, s Store) {
 	if l := byTitle(t, s, media.ListFilter{Actor: "Manual M"}); len(l) != 1 {
 		t.Fatalf("?actor= manual = %v", l)
 	}
-	counts, _ := s.ListActors(ctx, owner)
+	counts, _ := s.ListActors(ctx, owner, false)
 	if len(counts) != 2 {
 		t.Fatalf("ListActors = %+v", counts)
 	}
@@ -241,7 +242,7 @@ func testMovedToRoot(t *testing.T, s Store) {
 	if got := byTitle(t, s, media.ListFilter{})["X"]; len(got.Actors) != 0 {
 		t.Fatalf("actors = %v", actorNames(got))
 	}
-	if counts, _ := s.ListActors(context.Background(), owner); len(counts) != 0 {
+	if counts, _ := s.ListActors(context.Background(), owner, false); len(counts) != 0 {
 		t.Fatalf("ListActors = %+v", counts)
 	}
 }
@@ -255,7 +256,7 @@ func testMissing(t *testing.T, s Store) {
 	if l := byTitle(t, s, media.ListFilter{}); len(l) != 1 {
 		t.Fatalf("list = %v", l)
 	}
-	counts, _ := s.ListActors(context.Background(), owner)
+	counts, _ := s.ListActors(context.Background(), owner, false)
 	if len(counts) != 1 || counts[0].VideoCount != 1 {
 		t.Fatalf("missing video still counted: %+v", counts)
 	}
@@ -341,6 +342,60 @@ func testSearchActors(t *testing.T, s Store) {
 	}
 	if l := byTitle(t, s, media.ListFilter{Query: "%"}); len(l) != 0 {
 		t.Fatalf("q=%% is a wildcard: %v", l)
+	}
+}
+
+func testAnime(t *testing.T, s Store) {
+	ctx := context.Background()
+	episode := func(relPath, title string) media.Media {
+		m := video("me/anime/Moon/"+relPath, title, "Moon")
+		m.Anime = true
+		return m
+	}
+	sync(t, s, t0, video("me/movies/Moon/x.mp4", "Part 10", "Moon"), video("me/movies/A/y.mp4", "Part 2", "A"), comic("me/comics/C", "C", "1.png"),
+		episode("Season 2/01.mp4", "01"), episode("Season 1/10.mp4", "10"), episode("Season 1/2.mp4", "2"), episode("Season 10/1.mp4", "1"))
+	for kind, want := range map[media.Kind]string{
+		"":              "", // how the kinds mix is up to the store's collation
+		media.KindVideo: "[Part 2 Part 10]",
+		media.KindAnime: "[2 10 01 1]",
+		media.AllVideo:  "",
+		media.KindComic: "[C]",
+	} {
+		f := media.ListFilter{Kind: kind, Sort: media.SortTitle}
+		all := titles(t, s, owner, f)
+		if want != "" && fmt.Sprint(all) != want {
+			t.Errorf("%q: %v, want %s", kind, all, want)
+		}
+		if n, err := s.Count(ctx, owner, f); err != nil || n != len(all) {
+			t.Errorf("%q: count %d, %v", kind, n, err)
+		}
+		var paged []string
+		for f.Limit = 1; len(paged) <= len(all); {
+			page, err := s.List(ctx, owner, f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(page) == 0 {
+				break
+			}
+			paged = append(paged, page[0].Title)
+			c := media.CursorAfter(page[0])
+			f.After = &c
+		}
+		if fmt.Sprint(paged) != fmt.Sprint(all) {
+			t.Errorf("%q: paged %v, want %v", kind, paged, all)
+		}
+	}
+	// One name in both: each side counts its own.
+	for anime, want := range map[bool]string{false: "[A 1 Moon 1]", true: "[Moon 4]"} {
+		l, err := s.ListActors(ctx, owner, anime)
+		var got []any
+		for _, a := range l {
+			got = append(got, a.Name, a.VideoCount)
+		}
+		if err != nil || fmt.Sprint(got) != want {
+			t.Errorf("anime %v: %v, %v", anime, got, err)
+		}
 	}
 }
 
@@ -440,7 +495,7 @@ func testOwnersSeparate(t *testing.T, s Store) {
 	if err := s.RemoveActor(ctx, owner, theirID, "A"); !errors.Is(err, media.ErrNotFound) {
 		t.Fatalf("RemoveActor on another owner's item: %v", err)
 	}
-	if counts, _ := s.ListActors(ctx, owner); len(counts) != 1 || counts[0].VideoCount != 1 {
+	if counts, _ := s.ListActors(ctx, owner, false); len(counts) != 1 || counts[0].VideoCount != 1 {
 		t.Fatalf("owner's actor counts include another owner's videos: %+v", counts)
 	}
 	// The owner's library emptied: only their item goes missing.

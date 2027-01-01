@@ -78,7 +78,7 @@ func clone(m media.Media) media.Media {
 }
 
 func matches(m media.Media, f media.ListFilter) bool {
-	if (f.Kind != "" && m.Kind != f.Kind) || (f.Actor != "" && !m.HasActor(f.Actor)) || (f.Tag != "" && !m.HasTag(f.Tag)) {
+	if !f.Kind.Holds(m) || (f.Actor != "" && !m.HasActor(f.Actor)) || (f.Tag != "" && !m.HasTag(f.Tag)) {
 		return false
 	}
 	q := strings.ToLower(f.Query)
@@ -122,7 +122,7 @@ func (s *Store) List(ctx context.Context, owner int64, f media.ListFilter) ([]me
 	s.mu.RUnlock()
 
 	order := func(a, b media.Media) int {
-		return cmp.Or(cmp.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title)), cmp.Compare(a.ID, b.ID))
+		return cmp.Or(cmp.Compare(a.SortTitle(), b.SortTitle()), cmp.Compare(a.ID, b.ID))
 	}
 	switch f.Sort {
 	case media.SortRecent:
@@ -242,18 +242,21 @@ func (s *Store) Sync(ctx context.Context, owner int64, found []media.Media, seen
 }
 
 // ListActors sums up visible videos per actor, by name.
-func (s *Store) ListActors(ctx context.Context, owner int64) ([]media.ActorCount, error) {
+func (s *Store) ListActors(ctx context.Context, owner int64, anime bool) ([]media.ActorCount, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.listActors(owner), nil
+	return s.listActors(owner, anime), nil
 }
 
-func (s *Store) listActors(owner int64) []media.ActorCount {
+func (s *Store) listActors(owner int64, anime bool) []media.ActorCount {
 	counts := map[string]*media.ActorCount{}
 	kept := map[string]*media.Portrait{}
 	faces := map[string]media.Media{}
 	for _, e := range s.items {
 		if e.missing || e.binned() || e.m.OwnerID != owner {
+			continue
+		}
+		if e.m.Anime != anime {
 			continue
 		}
 		for _, a := range e.m.Actors {

@@ -55,7 +55,7 @@ func toAPIError(err error) *Error {
 			Message: "this actor comes from the folder name; rename or move the folder instead", Err: err}
 	case errors.Is(err, library.ErrNoFolder):
 		return &Error{Status: http.StatusNotFound, Code: "not_found",
-			Message: "your account has no media folder yet: add movies/ or comics/ under your folder in the library", Err: err}
+			Message: "your account has no media folder yet: add movies/, anime/ or comics/ under your folder in the library", Err: err}
 	case errors.Is(err, library.ErrReadOnly):
 		return &Error{Status: http.StatusConflict, Code: "conflict",
 			Message: "the server isn't allowed to delete files in the media folder; give its user write access", Err: err}

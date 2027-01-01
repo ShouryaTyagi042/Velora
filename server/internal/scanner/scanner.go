@@ -19,9 +19,9 @@ import (
 type Result struct {
 	Media    []media.Media
 	Warnings []string
-	// HasMovies / HasComics: the top-level folders exist. Neither means the library root looks
+	// HasLibrary: at least one of the top-level folders exists. None means the library root looks
 	// unmounted (an empty mount point), which the caller must not mistake for "everything deleted".
-	HasMovies, HasComics bool
+	HasLibrary bool
 }
 
 const ctxCheckEvery = 64
@@ -62,21 +62,17 @@ func Scan(ctx context.Context, fsys fs.FS) (Result, error) {
 		top, nested := cut(p)
 		switch {
 		case !nested: // a root entry
-			if d.IsDir() && (top == moviesDir || top == comicsDir) {
-				if top == moviesDir {
-					res.HasMovies = true
-				} else {
-					res.HasComics = true
-				}
+			if d.IsDir() && (top == moviesDir || top == animeDir || top == comicsDir) {
+				res.HasLibrary = true
 				return nil
 			}
-			warn("%s: not under movies/ or comics/, ignored", p)
+			warn("%s: not under movies/, anime/ or comics/, ignored", p)
 			if d.IsDir() {
 				return fs.SkipDir
 			}
 			return nil
 
-		case top == moviesDir:
+		case top == moviesDir || top == animeDir:
 			if d.IsDir() || !d.Type().IsRegular() {
 				return nil // folders are walked; symlinks and devices are not followed (ADR 004)
 			}
@@ -98,6 +94,7 @@ func Scan(ctx context.Context, fsys fs.FS) (Result, error) {
 				MimeType:    mime,
 				SizeBytes:   info.Size(),
 				ModTime:     info.ModTime().UTC(),
+				Anime:       top == animeDir,
 			}
 			if actor := actorFor(p); actor != "" {
 				m.Actors = []media.ActorTag{{Name: actor, Source: media.ActorFromFolder}}

@@ -54,7 +54,7 @@ func testBin(t *testing.T, s Store) {
 	if _, err := s.AddActor(ctx, owner, id, "M"); !errors.Is(err, media.ErrNotFound) {
 		t.Fatalf("AddActor: %v", err)
 	}
-	if n, _ := s.ListActors(ctx, owner); len(n) != 1 || n[0].VideoCount != 1 {
+	if n, _ := s.ListActors(ctx, owner, false); len(n) != 1 || n[0].VideoCount != 1 {
 		t.Fatalf("actor counts = %+v", n)
 	}
 	if got := binTitles(t, s, owner); len(got) != 1 || got[0] != "X" {

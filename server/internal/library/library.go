@@ -4,6 +4,7 @@
 // layout:
 //
 //	<root>/<username>/movies/<actor>/…/<title>.<ext>
+//	<root>/<username>/anime/<series>/…/<title>.<ext>
 //	<root>/<username>/comics/<title>/<pages>
 //
 // A folder matches the account whose username equals its name, ignoring case ("Shourya/" is
@@ -45,12 +46,12 @@ func (r Report) Summary() Report {
 	return r
 }
 
-// ErrNotMounted: no account folder under the root has a movies/ or comics/ folder.
-var ErrNotMounted = errors.New("no account folder under the library root has a movies/ or comics/ folder " +
-	"(expected <root>/<username>/movies or <root>/<username>/comics): is the drive mounted? nothing was changed")
+// ErrNotMounted: no account folder under the root has a movies/, anime/ or comics/ folder.
+var ErrNotMounted = errors.New("no account folder under the library root has a movies/, anime/ or comics/ folder " +
+	"(expected <root>/<username>/movies, …/anime or …/comics): is the drive mounted? nothing was changed")
 
-// ErrNoFolder: the account has no folder under the root, or it holds neither movies/ nor comics/.
-var ErrNoFolder = errors.New("no media folder for this account: expected <root>/<username>/movies or <root>/<username>/comics")
+// ErrNoFolder: the account has no folder under the root, or it holds none of movies/, anime/ and comics/.
+var ErrNoFolder = errors.New("no media folder for this account: expected <root>/<username>/movies, …/anime or …/comics")
 
 // Users lists the accounts a folder can belong to.
 type Users interface {
@@ -168,7 +169,7 @@ func (l *Library) folders(ctx context.Context, only int64) ([]folder, []string, 
 		}
 		u, ok := byName[strings.ToLower(name)]
 		if !ok {
-			if name == "movies" || name == "comics" {
+			if name == "movies" || name == "anime" || name == "comics" {
 				warn("%s/: media now lives in <username>/%s/, one folder per account; not scanned", name, name)
 			} else {
 				warn("%s/: no account named %q, ignored (create it with velora-admin create-user)", name, name)
@@ -207,8 +208,8 @@ func (l *Library) scanFolder(ctx context.Context, f folder, seenAt time.Time, re
 		warn("%s/%s", f.dir, w)
 	}
 	// Same guard as the whole root, per account: an empty folder is not "everything deleted".
-	if !res.HasMovies && !res.HasComics {
-		warn("%s/: no movies/ or comics/ folder, left as it was", f.dir)
+	if !res.HasLibrary {
+		warn("%s/: no movies/, anime/ or comics/ folder, left as it was", f.dir)
 		return 0, nil
 	}
 	// The scanner saw paths relative to the account folder; the store keys on paths relative
@@ -234,7 +235,7 @@ func (l *Library) scanFolder(ctx context.Context, f folder, seenAt time.Time, re
 }
 
 // Mounted reports whether any folder under the root looks like an account library (has a
-// movies/ or comics/ folder). The readiness check uses it; it doesn't consult accounts.
+// movies/, anime/ or comics/ folder). The readiness check uses it; it doesn't consult accounts.
 func Mounted(fsys fs.FS) bool {
 	entries, err := fs.ReadDir(fsys, ".")
 	if err != nil {
@@ -244,7 +245,7 @@ func Mounted(fsys fs.FS) bool {
 		if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
 			continue
 		}
-		for _, sub := range []string{"movies", "comics"} {
+		for _, sub := range []string{"movies", "anime", "comics"} {
 			if fi, err := fs.Stat(fsys, e.Name()+"/"+sub); err == nil && fi.IsDir() {
 				return true
 			}

@@ -119,6 +119,25 @@ func TestScanLibraryShape(t *testing.T) {
 	}
 }
 
+func TestScanAnime(t *testing.T) {
+	f := &fstest.MapFile{Data: []byte("x")}
+	res, err := Scan(context.Background(), fstest.MapFS{"anime/Moon Harbour/Season 1/01.mkv": f, "anime/Moon Harbour/poster.jpg": f,
+		"anime/One Off.mp4": f, "movies/A/anime/Film.mp4": f})
+	if err != nil || !res.HasLibrary || len(res.Media) != 3 || len(res.Warnings) != 0 {
+		t.Fatalf("%+v, %v", res, err)
+	}
+	got := byTitle(res.Media)
+	if e := got["01"]; !e.Anime || e.Kind != media.KindVideo || len(e.Actors) != 1 || e.Actors[0].Name != "Moon Harbour" {
+		t.Errorf("episode = %+v", e)
+	}
+	if o := got["One Off"]; !o.Anime || len(o.Actors) != 0 {
+		t.Errorf("one-off = %+v", o)
+	}
+	if m := got["Film"]; m.Anime || m.Actors[0].Name != "A" {
+		t.Errorf("film = %+v", m)
+	}
+}
+
 func TestStableIDs(t *testing.T) {
 	a, _ := Scan(context.Background(), library())
 	b, _ := Scan(context.Background(), library())

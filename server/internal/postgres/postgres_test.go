@@ -324,7 +324,7 @@ func TestShortsFeedPaging(t *testing.T) {
 		var ids []string
 		var after *shorts.FeedCursor
 		for range 20 {
-			got, err := r.ShortsFeed(ctx, 1, seed, after, limit)
+			got, err := r.ShortsFeed(ctx, 1, "", seed, after, limit)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -399,7 +399,7 @@ func TestActorClips(t *testing.T) {
 		t.Fatal(err)
 	}
 	clips := func(owner int64, per int) map[string]int {
-		got, err := r.ActorClips(ctx, owner, per)
+		got, err := r.ActorClips(ctx, owner, false, per)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -486,7 +486,7 @@ func TestStoryboardLifecycleAndPurge(t *testing.T) {
 	if refs, _ := r.ReferencedCachePaths(ctx, mod); len(refs) != 3 || !refs["storyboards/f.jpg"] {
 		t.Fatalf("binned item's files up for cleanup: %v", refs)
 	}
-	if feed, _ := r.ShortsFeed(ctx, 1, "s", nil, 10); len(feed) != 0 {
+	if feed, _ := r.ShortsFeed(ctx, 1, "", "s", nil, 10); len(feed) != 0 {
 		t.Fatalf("binned video in Shorts: %+v", feed)
 	}
 	if _, _, err := r.ShortClip(ctx, 1, id, 0); !errors.Is(err, media.ErrNotFound) {
@@ -527,7 +527,7 @@ func TestPortraitsAndSorts(t *testing.T) {
 	}
 	r.AddActor(ctx, 1, ids["shared"], "B")
 
-	if a, err := r.ListActors(ctx, 1); err != nil || a[0].Portrait != nil || a[0].DurationMs != 0 {
+	if a, err := r.ListActors(ctx, 1, false); err != nil || a[0].Portrait != nil || a[0].DurationMs != 0 {
 		t.Fatalf("portrait before any thumbnail: %+v, %v", a, err)
 	}
 	for title, ms := range map[string]int64{"shared": 3000, "solo": 1000, "newer": 2000} {
@@ -535,7 +535,7 @@ func TestPortraitsAndSorts(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	actors, err := r.ListActors(ctx, 1)
+	actors, err := r.ListActors(ctx, 1, false)
 	if err != nil || len(actors) != 2 {
 		t.Fatalf("actors = %+v, %v", actors, err)
 	}
@@ -553,7 +553,7 @@ func TestPortraitsAndSorts(t *testing.T) {
 	// The owner's choice beats the rule until it is taken back or leaves the library.
 	face := func() string {
 		t.Helper()
-		l, err := r.ListActors(ctx, 1)
+		l, err := r.ListActors(ctx, 1, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -615,7 +615,7 @@ func TestPortraitsAndSorts(t *testing.T) {
 	if f, err := r.Face(ctx, 1, "A"); err != nil || f != chosen {
 		t.Errorf("face = %+v, %v", f, err)
 	}
-	if l, _ := r.ListActors(ctx, 1); l[0].FaceVersion != chosen.Version() || l[1].FaceVersion != "" || l[0].VideoCount != 3 {
+	if l, _ := r.ListActors(ctx, 1, false); l[0].FaceVersion != chosen.Version() || l[1].FaceVersion != "" || l[0].VideoCount != 3 {
 		t.Errorf("face versions: %+v", l)
 	}
 	if refs, _ := r.ReferencedCachePaths(ctx, time.Now()); !refs["faces/x.jpg"] {
@@ -636,7 +636,7 @@ func TestPortraitsAndSorts(t *testing.T) {
 	if err := r.ClearFace(ctx, 1, "A"); err != nil {
 		t.Fatal(err)
 	}
-	if l, _ := r.ListActors(ctx, 1); l[0].FaceVersion != "" {
+	if l, _ := r.ListActors(ctx, 1, false); l[0].FaceVersion != "" {
 		t.Errorf("cleared, but %+v", l[0])
 	}
 	if err := r.SetPortrait(ctx, 1, "A", "", false); err != nil || face() != ids["solo"] {
@@ -645,7 +645,7 @@ func TestPortraitsAndSorts(t *testing.T) {
 	// Chosen only to play: the picture stays what it was, through a second choice too.
 	kept := func(plays, picture string) {
 		t.Helper()
-		l, err := r.ListActors(ctx, 1)
+		l, err := r.ListActors(ctx, 1, false)
 		if err != nil {
 			t.Fatal(err)
 		}

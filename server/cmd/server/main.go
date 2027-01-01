@@ -279,7 +279,7 @@ func libraryMounted(fsys fs.FS) error {
 	if library.Mounted(fsys) {
 		return nil
 	}
-	return errors.New("no <username>/movies or <username>/comics under the media dir: is the drive mounted?")
+	return errors.New("no <username>/movies, anime or comics under the media dir: is the drive mounted?")
 }
 
 // cleanupStore joins the two repositories cleanup needs.

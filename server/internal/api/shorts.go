@@ -19,8 +19,8 @@ import (
 
 // ShortsStore is what the shorts endpoints read.
 type ShortsStore interface {
-	ShortsFeed(ctx context.Context, owner int64, seed string, after *shorts.FeedCursor, limit int) ([]shorts.FeedItem, error)
-	ActorClips(ctx context.Context, owner int64, perActor int) ([]shorts.ActorClip, error)
+	ShortsFeed(ctx context.Context, owner int64, kind media.Kind, seed string, after *shorts.FeedCursor, limit int) ([]shorts.FeedItem, error)
+	ActorClips(ctx context.Context, owner int64, anime bool, perActor int) ([]shorts.ActorClip, error)
 	ShortClip(ctx context.Context, owner int64, mediaID string, n int) (path, version string, err error)
 }
 
@@ -45,6 +45,7 @@ type shortItem struct {
 	Actors       []string `json:"actors,omitempty"`
 	Favorite     bool     `json:"favorite,omitempty"`
 	WatchLater   bool     `json:"watchLater,omitempty"`
+	Anime        bool     `json:"anime,omitempty"`
 }
 
 type shortsResponse struct {
@@ -78,6 +79,10 @@ func (h *shortsHandlers) feed(w http.ResponseWriter, r *http.Request) error {
 		}
 		limit = n
 	}
+	kind, err := askedKind(q)
+	if err != nil {
+		return err
+	}
 	var after *shorts.FeedCursor
 	if v := q.Get("cursor"); v != "" {
 		b, err := base64.RawURLEncoding.DecodeString(v)
@@ -87,7 +92,7 @@ func (h *shortsHandlers) feed(w http.ResponseWriter, r *http.Request) error {
 		}
 		after = &c
 	}
-	items, err := h.store.ShortsFeed(r.Context(), userID(r), seed, after, limit+1)
+	items, err := h.store.ShortsFeed(r.Context(), userID(r), kind, seed, after, limit+1)
 	if errors.Is(err, media.ErrNotFound) {
 		return validation("cursor is malformed")
 	}
@@ -103,7 +108,7 @@ func (h *shortsHandlers) feed(w http.ResponseWriter, r *http.Request) error {
 	}
 	for _, it := range items {
 		si := shortItem{Kind: it.Kind, MediaID: it.MediaID, Title: it.Title, Version: it.Version,
-			Actors: it.Actors, Favorite: it.Favorite, WatchLater: it.WatchLater,
+			Actors: it.Actors, Favorite: it.Favorite, WatchLater: it.WatchLater, Anime: it.Anime,
 			ThumbnailURL: fmt.Sprintf("/api/media/%s/thumbnail?v=%s", it.MediaID, it.Version)}
 		if it.Kind == "comic" {
 			start, n := shorts.ComicRun(seed, it.MediaID, it.PageCount, shorts.DefaultComicRun)
@@ -134,9 +139,13 @@ type actorClips struct {
 	ClipURLs []string `json:"clipUrls"`
 }
 
-// actors returns, for everyone who has any, clips from a few of their films, picked anew each time.
+// actors returns, for everyone who has any (or every series, with kind=anime), clips from a few of their films, picked anew each time.
 func (h *shortsHandlers) actors(w http.ResponseWriter, r *http.Request) error {
-	clips, err := h.store.ActorClips(r.Context(), userID(r), clipsPerActor)
+	kind, err := askedKind(r.URL.Query())
+	if err != nil {
+		return err
+	}
+	clips, err := h.store.ActorClips(r.Context(), userID(r), kind == media.KindAnime, clipsPerActor)
 	if err != nil {
 		return err
 	}

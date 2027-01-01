@@ -135,7 +135,7 @@ lost both. Cleanup runs at startup and hourly.
 |---|---|---|
 | request headers | 64 KB | `MaxHeaderBytes` → 431 |
 | JSON body | 64 KB, one object, no unknown fields | `decode` → 400/413/415 |
-| `kind` / `sort` | `video\|comic` / `title\|recent` | handler → 400 |
+| `kind` / `sort` | `video\|anime\|video,anime\|comic` / `title\|recent` | handler → 400 |
 | `actor`, `tag`, `q` | 1–200 bytes | handler → 400 |
 | actor name (add) | 1–100 characters after trimming | handler → 400 |
 | tag (add) | 1–40 characters after trimming | handler → 400 |
@@ -168,16 +168,20 @@ $VELORA_MEDIA_DIR/
 └── <username>/
     ├── movies/<actor>/…/<title>.mp4|mkv|webm|mov|m4v   # first folder under movies/ = the actor
     ├── movies/<title>.mp4                              # a video with no actor
+    ├── anime/<series>/…/<title>.mp4|…                  # first folder under anime/ = the series
+    ├── anime/<title>.mp4                               # anime with no series
     └── comics/<title>/<pages>.jpg|png|webp|gif         # one folder = one comic, pages in natural order
 ```
 
 Add a user with `velora-admin create-user <name>`, then `mkdir "$VELORA_MEDIA_DIR/<name>"` and
-put their `movies/` and `comics/` in it. Hidden files are ignored. A folder with no matching
+put their `movies/`, `anime/` and `comics/` in it. Anime are videos (`kind` is `video`, with `"anime":true`)
+that lists keep apart; a series is stored and edited like an actor. By title, episodes sort by their
+path under the series, numbers as numbers, so `Season 1/2` comes before `Season 1/10` and `Season 2/1`. Hidden files are ignored. A folder with no matching
 account, loose files at the root, the old root-level `movies/`/`comics/`, empty comic folders
 and folders inside a comic are reported as scan warnings. Ids are a hash of the path from the
 root, so a rename (of a file or of the account folder) is a new item.
 
-Each account is synced on its own: an account folder without `movies/` or `comics/` is left as
+Each account is synced on its own: an account folder without `movies/`, `anime/` or `comics/` is left as
 it was, and one user's scan never touches another's items. `POST /api/scan` rescans only the
 caller's folder, as a job only they can see; `GET /api/jobs` lists system jobs plus the
 caller's own. Another user's media id answers `404`, exactly like an id that doesn't exist.
@@ -214,7 +218,7 @@ needs `Authorization: Bearer <token>` — media URLs (stream, pages, thumbnails)
 | `POST /api/auth/login` `{"username","password"}` | `{"token","expiresAt","user"}`; `401` wrong credentials; `429` after 5 quick tries |
 | `POST /api/auth/logout` | `204`; the token stops working |
 | `GET /api/auth/me` | `{"id","username"}` |
-| `GET /api/media?kind=&actor=&tag=&list=favorites\|watch-later&q=&sort=title\|recent\|duration\|played\|random\|saved&limit=&after=` | `{"items":[Media],"nextCursor","total"}` (`total` of all pages, on the first one only); `q` matches titles, actors' names and tags; `sort=saved` (last put on the list first) needs `list`; `sort=random` shuffles on every request and has neither `nextCursor` nor `total`; 60 per page by default (max 200); pass `nextCursor` as `after` for the next page; ETag/304 |
+| `GET /api/media?kind=video\|anime\|video,anime\|comic&actor=&tag=&list=favorites\|watch-later&q=&sort=title\|recent\|duration\|played\|random\|saved&limit=&after=` | `{"items":[Media],"nextCursor","total"}` (`total` of all pages, on the first one only); `kind=video` leaves anime out; `q` matches titles, actors' names and tags; `sort=saved` (last put on the list first) needs `list`; `sort=random` shuffles on every request and has neither `nextCursor` nor `total`; 60 per page by default (max 200); pass `nextCursor` as `after` for the next page; ETag/304 |
 | `GET /api/media/{id}` | `Media`, or `404` |
 | `GET /api/media/{id}/thumbnail?v=` | JPEG for a video (`202` + `Retry-After` while extraction is pending), page 1 for a comic; immutable with the current `v` |
 | `GET\|HEAD /api/media/{id}/stream` | the video file: `200`, `206` + `Content-Range` for `Range`, `416` past the end, `304` on `If-Modified-Since`; `400` for a comic |
@@ -230,10 +234,10 @@ needs `Authorization: Bearer <token>` — media URLs (stream, pages, thumbnails)
 | `GET /api/bin/{id}/thumbnail?v=` | the thumbnail of a binned video |
 | `POST /api/bin/{id}/restore` | `204`; idempotent |
 | `POST /api/bin/delete` `{"ids":[…]}` | **deletes the files**; `{"deleted":[id],"failed":[{"id","message"}]}`; only items already in the caller's bin |
-| `GET /api/shorts?seed=&cursor=&limit=` | `{"seed","items","nextCursor"}`: a seeded shuffle of video clips (`clipUrl`, `startMs`) and comic page runs (`pageUrls`); no seed = new shuffle |
-| `GET /api/shorts/actors` | `{"items":[{"name","clipUrls"}]}`: per actor, the middle clip of up to 6 of their films, picked at random each time; actors without clips are left out |
+| `GET /api/shorts?kind=&seed=&cursor=&limit=` | `{"seed","items","nextCursor"}`: a seeded shuffle of video clips (`clipUrl`, `startMs`) and comic page runs (`pageUrls`); no seed = new shuffle; `kind` as for `/api/media` |
+| `GET /api/shorts/actors` | `{"items":[{"name","clipUrls"}]}`: per actor, the middle clip of up to 6 of their films, picked at random each time; actors without clips are left out; `kind=anime` for series |
 | `GET /api/shorts/{id}/{n}.mp4?v=` | one clip (720p, AAC, ranges, immutable) |
-| `GET /api/actors` | `{"items":[{"name","videoCount","durationMs","addedAt","portrait":{"mediaId","version"}}]}`; `addedAt` is when their first video was added; `portrait` is the video whose thumbnail stands for the actor (fewest actors, then added first), absent until one has a thumbnail |
+| `GET /api/actors` | `{"items":[{"name","videoCount","durationMs","addedAt","portrait":{"mediaId","version"}}]}`; `addedAt` is when their first video was added; `portrait` is the video whose thumbnail stands for the actor (fewest actors, then added first), absent until one has a thumbnail; `kind=anime` lists series instead, and the other actor endpoints take a series' name |
 | `POST /api/media/{id}/actors` `{"name"}` | `200` Media; idempotent; `400` for a comic or a bad name |
 | `DELETE /api/media/{id}/actors/{name}` | `204`; `409` for a folder actor; `404` if not linked |
 | `PUT\|DELETE /api/actors/{name}/portrait` `{"mediaId","keepPicture"}` | `204`; that video plays on the actor's page and its thumbnail stands for them, or the automatic choice again; with `keepPicture` their picture stays as it is and `GET /api/actors` has it as `picture`; `409` if it has no thumbnail; `portraitChosen` in `GET /api/actors` |
