@@ -6,9 +6,12 @@ import type { Media } from '@/api/media';
 import { playVideo, readComic } from '@/nav';
 import { fadeInto, hitTarget, palette, radius, scrim, space, useColors, useGutter, useWide } from '@/theme/theme';
 
+import { useSpeaker } from '@/live/sound';
+import { useSettings } from '@/settings/settings';
+
 import { Icon } from './Icon';
 import { IconButton } from './IconButton';
-import { MediaLoop } from './MediaLoop';
+import { hasSound, MediaLoop } from './MediaLoop';
 import { MetaRow } from './MetaRow';
 import { Text } from './Text';
 
@@ -34,12 +37,25 @@ export function CoverHero({ title, facts = [], from, playing, picture, upright }
   const wide = useWide();
   const gutter = useGutter();
   const insets = useSafeAreaInsets();
+  const { cardSound } = useSettings();
+  const heard = !!playing && hasSound(playing);
+  const speaker = useSpeaker(heard, cardSound);
   const words = (
-    <View style={styles.words}>
-      <Text variant="display" accessibilityRole="header" numberOfLines={2} style={wide && styles.big}>
-        {title}
-      </Text>
-      <MetaRow facts={facts} />
+    <View style={styles.line} pointerEvents="box-none">
+      <View style={styles.words} pointerEvents="none">
+        <Text variant="display" accessibilityRole="header" numberOfLines={2} style={wide && styles.big}>
+          {title}
+        </Text>
+        <MetaRow facts={facts} />
+      </View>
+      {heard && (
+        <IconButton
+          icon={speaker.heard ? 'sound' : 'mute'}
+          label={speaker.heard ? 'Mute the cover video' : 'Hear the cover video'}
+          onPress={speaker.toggle}
+          color={wide ? c.textMuted : palette.dark.text}
+        />
+      )}
     </View>
   );
   const open = () => {
@@ -54,7 +70,7 @@ export function CoverHero({ title, facts = [], from, playing, picture, upright }
       accessibilityLabel={from ? `${from.kind === 'comic' ? 'Read' : 'Play'} ${from.title}` : title}
       onPress={open}
       style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}>
-      {picture(shape, playing && <MediaLoop key={playing.id} media={playing} />)}
+      {picture(shape, playing && <MediaLoop key={playing.id} media={playing} sound={speaker.heard} />)}
     </Pressable>
   );
   if (wide)
@@ -68,7 +84,7 @@ export function CoverHero({ title, facts = [], from, playing, picture, upright }
     <View>
       {still}
       <View style={[styles.fade, { backgroundImage: fadeInto(c.bg) }]} pointerEvents="none" />
-      <View style={[styles.over, { paddingHorizontal: gutter }]} pointerEvents="none">
+      <View style={[styles.over, { paddingHorizontal: gutter }]} pointerEvents="box-none">
         {words}
       </View>
     </View>
@@ -139,5 +155,6 @@ const styles = StyleSheet.create({
   upright: { width: 240, aspectRatio: 3 / 4 },
   flat: { width: 480, aspectRatio: 16 / 9 },
   words: { flexShrink: 1, gap: space.xs },
+  line: { flexShrink: 1, flexDirection: 'row', alignItems: 'flex-end', gap: space.sm, justifyContent: 'space-between' },
   big: { fontSize: 52, lineHeight: 58, letterSpacing: -1.6 },
 });

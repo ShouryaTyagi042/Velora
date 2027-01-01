@@ -7,10 +7,13 @@ import { haptic } from '@/haptics';
 import { useMarks } from '@/marks';
 import { openDetails, playVideo, readComic } from '@/nav';
 import { usePreview } from '@/preview/PreviewProvider';
-import { space, useColors } from '@/theme/theme';
+import { useSpeaker } from '@/live/sound';
+import { useSettings } from '@/settings/settings';
+import { palette, radius, scrim, space, useColors } from '@/theme/theme';
 
 import { ComicPeek } from './ComicPeek';
 import { IconButton } from './IconButton';
+import { hasSound } from './MediaLoop';
 import { Poster } from './Poster';
 import { Text } from './Text';
 
@@ -27,6 +30,11 @@ type Props = {
   live?: boolean;
   /** One to a row: the title is on the picture. */
   large?: boolean;
+  /**
+   * What it does about sound while it plays. speaker: a button of its own on the picture, as a large
+   * card in a library has. silent: never heard. Missing: the setting for cards decides.
+   */
+  sound?: 'speaker' | 'silent';
 };
 
 /** Where the user is in it when they've started, else who is in it or how long it is. */
@@ -87,10 +95,12 @@ function useItem({ media, previewKey = media.id, resume, on }: Omit<Props, 'widt
   };
 }
 
-function MediaCardImpl({ media, width, previewKey = media.id, resume, on, live, large }: Props) {
+function MediaCardImpl({ media, width, previewKey = media.id, resume, on, live, large, sound }: Props) {
   const c = useColors();
   const video = media.kind === 'video';
   const { subtitle, press, peek } = useItem({ media, previewKey, resume, on });
+  const { cardSound } = useSettings();
+  const speaker = useSpeaker(!!live && sound === 'speaker' && hasSound(media), cardSound);
   return (
     <View style={{ width }}>
       <Pressable {...press} style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}>
@@ -100,6 +110,7 @@ function MediaCardImpl({ media, width, previewKey = media.id, resume, on, live, 
           resume={resume}
           live={live}
           saved
+          sound={sound === 'speaker' ? speaker.heard : sound === 'silent' ? false : undefined}
           words={large ? { title: media.title, detail: subtitle } : undefined}
         />
         {!large && (
@@ -113,6 +124,17 @@ function MediaCardImpl({ media, width, previewKey = media.id, resume, on, live, 
           </Text>
         )}
       </Pressable>
+      {sound === 'speaker' && live && hasSound(media) && (
+        <View style={styles.speaker}>
+          <IconButton
+            icon={speaker.heard ? 'sound' : 'mute'}
+            label={speaker.heard ? `Mute ${media.title}` : `Hear ${media.title}`}
+            onPress={speaker.toggle}
+            color={palette.dark.text}
+            size="sm"
+          />
+        </View>
+      )}
       {resume && (
         <View style={[styles.info, { top: (width * (video ? 9 : 3)) / (video ? 16 : 2) }]}>
           <IconButton
@@ -145,7 +167,7 @@ export const MediaRow = memo(function MediaRow({
     <Pressable {...press} style={({ pressed }) => [styles.row, { width, opacity: pressed ? 0.75 : 1 }]}>
       {peek}
       <View style={{ width: ROW_THUMB[media.kind] }}>
-        <Poster media={media} live={live} />
+        <Poster media={media} live={live} sound={false} />
       </View>
       <View style={styles.words}>
         <Text variant="label" numberOfLines={2}>
@@ -168,4 +190,12 @@ const styles = StyleSheet.create({
   words: { flex: 1 },
   beside: { paddingRight: space.xxl },
   info: { position: 'absolute', right: -space.sm },
+  // The top corner of the picture the saved badges leave free.
+  speaker: {
+    position: 'absolute',
+    top: space.xs,
+    right: space.xs,
+    borderRadius: radius.pill,
+    backgroundColor: scrim.badge,
+  },
 });

@@ -26,6 +26,7 @@ export function Poster({
   live,
   words,
   saved,
+  sound,
 }: {
   media: Media;
   style?: ViewStyle;
@@ -39,6 +40,8 @@ export function Poster({
   words?: { title: string; detail?: string };
   /** Show whether it is on Favourites and Watch later, in the top corner. */
   saved?: boolean;
+  /** Its clips are heard. Missing: the setting for cards decides. */
+  sound?: boolean;
 }) {
   const c = useColors();
   const reduce = useReduceMotion();
@@ -98,7 +101,7 @@ export function Poster({
       )}
       {live && (
         <View style={styles.loop} pointerEvents="none">
-          <MediaLoop media={media} />
+          <MediaLoop media={media} sound={sound} />
         </View>
       )}
       <PreviewOverlay previewKey={previewKey} />

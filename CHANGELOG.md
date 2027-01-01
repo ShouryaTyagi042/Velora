@@ -17,6 +17,9 @@ say what to do.
   at the top of Home, Something to watch and Anime to watch also have speaker buttons. Only one
   thing is heard at a time: Home's films go ahead of any card, and among cards the first to start
   keeps it until it stops. Heard, a clip lowers other apps' sound instead of playing over it.
+- Speaker buttons on an actor's, series' or tag's cover video, and on cards in a library's large
+  layout. Pressed, it takes the sound from whatever has it; pressed again, it goes quiet. In a
+  library only large cards are ever heard: grid and list cards stay silent, whatever the setting.
 - `GET /api/shorts`: a video item also has `clips`, every clip of its film in order, each with
   `url`, `startMs` and `durationMs`.
 - Settings, Reading: "Covers in Shorts" starts each comic short with the comic's cover, before its

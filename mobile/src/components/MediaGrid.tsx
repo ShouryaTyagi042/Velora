@@ -93,7 +93,15 @@ export function MediaGrid({
             {rows ? (
               <MediaRow media={item} width={cardWidth} on={on} live={live && front.includes(item.id)} />
             ) : (
-              <MediaCard media={item} width={cardWidth} on={on} live={live && front.includes(item.id)} large={large} />
+              <MediaCard
+                media={item}
+                width={cardWidth}
+                on={on}
+                live={live && front.includes(item.id)}
+                large={large}
+                // In a library only a card one to a row is heard, and only by its own button or the setting.
+                sound={large ? 'speaker' : 'silent'}
+              />
             )}
           </View>
         )}

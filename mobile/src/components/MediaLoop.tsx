@@ -19,15 +19,18 @@ const FADE_MS = 200;
 /** A film with something to play: its own clips, or the long-press montage until they are cut. */
 export const hasClips = (m: Media) => !!m.video && ((m.video.clipCount ?? 0) > 0 || m.video.hasPreview);
 
+/** Its clips have sound to hear: the long-press montage that stands in for them is silent. */
+export const hasSound = (m: Media) => (m.video?.clipCount ?? 0) > 0;
+
 /** What a card shows while its list is live: clips of a film, or the first pages of a comic. */
-export function MediaLoop({ media }: { media: Media }) {
+export function MediaLoop({ media, sound }: { media: Media; sound?: boolean }) {
   const { id, version } = media;
   const count = media.video?.clipCount ?? 0;
   const montage = !!media.video?.hasPreview;
   // The same array every time: a new one would start the loop's clock again.
   const clips = useMemo(() => clipPaths({ id, version, count, montage }), [id, version, count, montage]);
   if (media.kind === 'comic') return <PageLoop media={media} />;
-  return clips.length > 0 ? <ClipLoop clips={clips} /> : null;
+  return clips.length > 0 ? <ClipLoop clips={clips} sound={sound} /> : null;
 }
 
 /** Which of pages 1…last is showing: it turns every `every` ms, the first time after `first`, and starts again. */

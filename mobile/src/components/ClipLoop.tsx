@@ -23,12 +23,14 @@ type Layer = { n: number; url: string };
  * behind it shows until the first one plays. Mount it only while it can be seen: each clip is a
  * native player. Silent unless the user turned on sound for cards, and then only one card is heard.
  */
-export function ClipLoop({ clips }: { clips: string[] }) {
+/** `sound`: heard or not, decided by whoever shows it. Missing: the setting for cards, one card at a time. */
+export function ClipLoop({ clips, sound }: { clips: string[]; sound?: boolean }) {
   const [shown, setShown] = useState<Layer>({ n: 0, url: clips[0] });
   const [next, setNext] = useState<Layer | null>(null);
   const [settled, setSettled] = useState(false);
   const { cardSound } = useSettings();
-  const heard = useSoundTurn(cardSound && settled);
+  const own = useSoundTurn(sound === undefined && cardSound && settled);
+  const heard = sound ?? own;
 
   useEffect(() => {
     const t = setTimeout(() => setSettled(true), SETTLE_MS);
