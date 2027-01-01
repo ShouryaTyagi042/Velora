@@ -13,15 +13,17 @@ import { hitTarget, palette, radius, scrim, space } from '@/theme/theme';
 import { Rail, RAIL_SPACE } from './Rail';
 
 const c = palette.dark;
-const PAGE_MS = 4000;
+/** Fifteen pages in about the 30 seconds of a film's clip. */
+const PAGE_MS = 2000;
 
 type Props = { item: ComicShortItem; active: boolean; height: number; topInset: number; bottomInset: number };
 
-/** A run of pages: auto-advances, tap left/right to step, hold to pause. */
+/** Pages from the start, middle and end: auto-advances, tap left/right to step, hold to pause. */
 export function ComicShort({ item, active, height, topInset, bottomInset }: Props) {
   const [page, setPage] = useState(0);
   const [held, setHeld] = useState(false);
   const last = item.pageUrls.length - 1;
+  const numberOf = (i: number) => item.pages?.[i] ?? item.startPage + i;
 
   useEffect(() => {
     if (!active || held || page >= last) return;
@@ -42,7 +44,7 @@ export function ComicShort({ item, active, height, topInset, bottomInset }: Prop
         contentFit="contain"
         cachePolicy="disk"
         transition={0}
-        accessibilityLabel={`${item.title}, page ${item.startPage + page}`}
+        accessibilityLabel={`${item.title}, page ${numberOf(page)}`}
       />
       <View style={styles.zones}>
         {[-1, 1].map((d) => (
@@ -76,7 +78,7 @@ export function ComicShort({ item, active, height, topInset, bottomInset }: Prop
           </Text>
         </Pressable>
         <Text variant="meta" color={c.textMuted}>
-          Pages {item.startPage}–{item.startPage + last}
+          Page {numberOf(page)}
         </Text>
         <Button
           title="Read from here"
@@ -84,7 +86,7 @@ export function ComicShort({ item, active, height, topInset, bottomInset }: Prop
           dark
           onPress={() => {
             haptic.impact();
-            readComic(item.mediaId, item.title, item.startPage + page);
+            readComic(item.mediaId, item.title, numberOf(page));
           }}
           style={styles.cta}
         />

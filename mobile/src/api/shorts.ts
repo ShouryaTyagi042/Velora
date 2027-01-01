@@ -25,6 +25,8 @@ export type ComicShortItem = Shared & {
   startPage: number;
   pageCount: number;
   pageUrls: string[];
+  /** The page each of pageUrls is: runs from the start, the middle and the end. Older servers: consecutive from startPage. */
+  pages?: number[];
 };
 
 export type ShortItem = VideoShortItem | ComicShortItem;

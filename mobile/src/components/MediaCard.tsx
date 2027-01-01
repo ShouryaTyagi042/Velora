@@ -1,12 +1,14 @@
-import { memo } from 'react';
+import { memo, useState } from 'react';
 import { Pressable, StyleSheet, View, type PressableProps } from 'react-native';
 
 import type { Media } from '@/api/media';
 import { formatDuration, plural } from '@/format';
+import { haptic } from '@/haptics';
 import { openDetails, playVideo, readComic } from '@/nav';
 import { usePreview } from '@/preview/PreviewProvider';
 import { space, useColors } from '@/theme/theme';
 
+import { ComicPeek } from './ComicPeek';
 import { IconButton } from './IconButton';
 import { Poster } from './Poster';
 import { Text } from './Text';
@@ -56,14 +58,26 @@ function useItem({ media, previewKey = media.id, resume, on }: Omit<Props, 'widt
     media.unreadable && 'can’t be played',
   ];
   const previews = preview && media.video?.hasPreview;
+  // A comic has no montage: held, its pages turn large over the screen instead.
+  const [peeking, setPeeking] = useState(false);
+  const peeks = media.kind === 'comic' && (media.comic?.pageCount ?? 0) > 0 && !media.unreadable;
+  const longPress = previews
+    ? () => preview.start(media, previewKey)
+    : peeks
+      ? () => {
+          haptic.impact();
+          setPeeking(true);
+        }
+      : undefined;
   return {
     subtitle,
+    peek: peeking ? <ComicPeek media={media} onClose={() => setPeeking(false)} /> : null,
     press: {
       accessibilityRole: 'button',
       accessibilityLabel: spoken.filter(Boolean).join(', '),
-      accessibilityHint: previews ? 'Press and hold to preview' : undefined,
+      accessibilityHint: previews || peeks ? 'Press and hold to preview' : undefined,
       onPress: open,
-      onLongPress: previews ? () => preview.start(media, previewKey) : undefined,
+      onLongPress: longPress,
       delayLongPress: 350,
     } satisfies PressableProps,
   };
@@ -72,7 +86,7 @@ function useItem({ media, previewKey = media.id, resume, on }: Omit<Props, 'widt
 function MediaCardImpl({ media, width, previewKey = media.id, resume, on, live, large }: Props) {
   const c = useColors();
   const video = media.kind === 'video';
-  const { subtitle, press } = useItem({ media, previewKey, resume, on });
+  const { subtitle, press, peek } = useItem({ media, previewKey, resume, on });
   return (
     <View style={{ width }}>
       <Pressable {...press} style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}>
@@ -104,6 +118,7 @@ function MediaCardImpl({ media, width, previewKey = media.id, resume, on, live, 
           />
         </View>
       )}
+      {peek}
     </View>
   );
 }
@@ -120,9 +135,10 @@ export const MediaRow = memo(function MediaRow({
   on,
   live,
 }: Pick<Props, 'media' | 'width' | 'on' | 'live'>) {
-  const { subtitle, press } = useItem({ media, on });
+  const { subtitle, press, peek } = useItem({ media, on });
   return (
     <Pressable {...press} style={({ pressed }) => [styles.row, { width, opacity: pressed ? 0.75 : 1 }]}>
+      {peek}
       <View style={{ width: ROW_THUMB[media.kind] }}>
         <Poster media={media} live={live} />
       </View>

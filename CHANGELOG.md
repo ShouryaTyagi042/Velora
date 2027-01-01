@@ -13,6 +13,10 @@ say what to do.
 
 ### Added
 
+- Comics: holding a comic shows its cover and 18 of its pages large over the screen, turning; Read
+  opens it at the page showing. Comic cards turn their pages twice as fast. Cards, the held view
+  and Shorts all pick their pages as a film's clips are picked: from the start, more from the
+  middle, and from the end. A comic short shows 15 pages (was 6), one every 2 seconds.
 - API: a comic short is 15 pages (was 6 in a row): a few from the start, more from the middle, a few
   from the end, the middle moved by the seed. Items of `/api/shorts` have `pages`, the number of each
   of `pageUrls`; `startPage` is the first of them.

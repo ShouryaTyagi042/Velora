@@ -46,6 +46,9 @@ Where it disagrees with the sections below, this one is current.
 | Anime: a row of series on Home with a shuffle button, and an "Anime to watch" card of its own | Asked for. Neither the film at the top nor "Something to watch" picks anime |
 | The anime library is the Actors tab's second half, behind an Actors / Anime switch that only shows when there is anime | An iPhone's tab bar holds five and all are taken; the two libraries work the same |
 | A series' page starts in episode order; cards of episodes name their series | "Episode 1" alone says nothing |
+| Comic cards turn their pages twice as fast, every 1.8 seconds with a shorter fade | Asked for |
+| Comics everywhere show pages the way films show clips: a few from the start, more from the middle, a few from the end. Shorts show 15 pages (was 6), one every 2 seconds; holding a comic shows its cover and 18 pages (was 12); cards its cover and 6 | Asked for. Six pages in a row from one place said little about the comic |
+| Holding a comic opens its first twelve pages large over the screen, turning every 1.5 seconds; Read opens it at the page showing, a tap anywhere closes it | Asked for. Comics had nothing to hold for; films have their montage |
 | Over a hundred actors: a find field on Actors, a Recently added order, twenty at most on Search | A wheel finds a letter, not a name, and a row of a hundred cards is never scrolled to its end |
 | Layout button beside sorting: Grid, Large, List | Asked for: two to a row, one to a row, titles with small pictures |
 
