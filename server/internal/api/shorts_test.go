@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -59,6 +60,9 @@ func TestShortsFeedEndpoint(t *testing.T) {
 	v, c := first.Items[0], first.Items[1]
 	if !strings.HasPrefix(v.ClipURL, "/api/shorts/1/") || !strings.HasSuffix(v.ClipURL, ".mp4?v=9") || v.DurationMs != 30_000 {
 		t.Errorf("video item = %+v", v)
+	}
+	if want := []clipRef{{"/api/shorts/1/0.mp4?v=9", 5, 30_000}, {"/api/shorts/1/1.mp4?v=9", 50, 30_000}}; !slices.Equal(v.Clips, want) {
+		t.Errorf("clips = %v, want %v", v.Clips, want)
 	}
 	if c.PageCount != 15 || c.StartPage != 2 || len(c.PageURLs) != 15 || len(c.Pages) != 15 || !strings.Contains(c.PageURLs[0], "/api/media/2/pages/") {
 		t.Errorf("comic item = %+v", c)

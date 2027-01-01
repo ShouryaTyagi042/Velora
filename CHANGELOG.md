@@ -13,6 +13,8 @@ say what to do.
 
 ### Added
 
+- `GET /api/shorts`: a video item also has `clips`, every clip of its film in order, each with
+  `url`, `startMs` and `durationMs`.
 - Settings, Reading: "Covers in Shorts" starts each comic short with the comic's cover, before its
   pages from the start, middle and end, shuffled or not. Off by default, as before.
 - Shorts: All, Videos, Anime and Comics along the top, to see one kind only; the choice is kept.

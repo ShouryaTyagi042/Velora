@@ -30,23 +30,31 @@ type shortsHandlers struct {
 }
 
 type shortItem struct {
-	Kind         string   `json:"kind"`
-	MediaID      string   `json:"mediaId"`
-	Title        string   `json:"title"`
-	Version      string   `json:"version"`
-	ThumbnailURL string   `json:"thumbnailUrl"`
-	ClipURL      string   `json:"clipUrl,omitempty"`
-	N            int      `json:"n,omitempty"`
-	StartMs      int64    `json:"startMs,omitempty"`
-	DurationMs   int64    `json:"durationMs,omitempty"`
-	StartPage    int      `json:"startPage,omitempty"`
-	Pages        []int    `json:"pages,omitempty"` // the page each of pageUrls is, in order
-	PageCount    int      `json:"pageCount,omitempty"`
-	PageURLs     []string `json:"pageUrls,omitempty"`
-	Actors       []string `json:"actors,omitempty"`
-	Favorite     bool     `json:"favorite,omitempty"`
-	WatchLater   bool     `json:"watchLater,omitempty"`
-	Anime        bool     `json:"anime,omitempty"`
+	Kind         string    `json:"kind"`
+	MediaID      string    `json:"mediaId"`
+	Title        string    `json:"title"`
+	Version      string    `json:"version"`
+	ThumbnailURL string    `json:"thumbnailUrl"`
+	ClipURL      string    `json:"clipUrl,omitempty"`
+	Clips        []clipRef `json:"clips,omitempty"` // all of the film's clips, clipUrl among them, in order
+	N            int       `json:"n,omitempty"`
+	StartMs      int64     `json:"startMs,omitempty"`
+	DurationMs   int64     `json:"durationMs,omitempty"`
+	StartPage    int       `json:"startPage,omitempty"`
+	Pages        []int     `json:"pages,omitempty"` // the page each of pageUrls is, in order
+	PageCount    int       `json:"pageCount,omitempty"`
+	PageURLs     []string  `json:"pageUrls,omitempty"`
+	Actors       []string  `json:"actors,omitempty"`
+	Favorite     bool      `json:"favorite,omitempty"`
+	WatchLater   bool      `json:"watchLater,omitempty"`
+	Anime        bool      `json:"anime,omitempty"`
+}
+
+// clipRef is one of a film's clips: where it is, and where in the film it starts.
+type clipRef struct {
+	URL        string `json:"url"`
+	StartMs    int64  `json:"startMs"`
+	DurationMs int64  `json:"durationMs"`
 }
 
 type shortsResponse struct {
@@ -126,13 +134,20 @@ func (h *shortsHandlers) feed(w http.ResponseWriter, r *http.Request) error {
 			}
 			c := it.Clips[shorts.PickClip(seed, it.MediaID, len(it.Clips))]
 			si.N, si.StartMs, si.DurationMs = c.N, c.StartMs, c.DurationMs
-			si.ClipURL = fmt.Sprintf("/api/shorts/%s/%d.mp4?v=%s", it.MediaID, c.N, it.Version)
+			si.ClipURL = clipURL(it.MediaID, c.N, it.Version)
+			for _, o := range it.Clips {
+				si.Clips = append(si.Clips, clipRef{URL: clipURL(it.MediaID, o.N, it.Version), StartMs: o.StartMs, DurationMs: o.DurationMs})
+			}
 		}
 		resp.Items = append(resp.Items, si)
 	}
 	w.Header().Set("Cache-Control", "private, no-store")
 	respondJSON(w, http.StatusOK, resp)
 	return nil
+}
+
+func clipURL(id string, n int, version string) string {
+	return fmt.Sprintf("/api/shorts/%s/%d.mp4?v=%s", id, n, version)
 }
 
 // clipsPerActor is how many of an actor's films their card on Home rotates through.
@@ -159,7 +174,7 @@ func (h *shortsHandlers) actors(w http.ResponseWriter, r *http.Request) error {
 			items = append(items, actorClips{Name: c.Name})
 		}
 		last := &items[len(items)-1]
-		last.ClipURLs = append(last.ClipURLs, fmt.Sprintf("/api/shorts/%s/%d.mp4?v=%s", c.MediaID, c.N, c.Version))
+		last.ClipURLs = append(last.ClipURLs, clipURL(c.MediaID, c.N, c.Version))
 	}
 	w.Header().Set("Cache-Control", "private, no-store")
 	respondJSON(w, http.StatusOK, map[string]any{"items": items})
