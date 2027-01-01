@@ -9,7 +9,7 @@ import { openDetails } from '@/nav';
 import { useSettings } from '@/settings/settings';
 import { radius, space, useColors, useGutter, useWide } from '@/theme/theme';
 
-import { FilmClip } from './FilmClip';
+import { FilmClip, useClipTurn } from './FilmClip';
 
 type Props = {
   title: string;
@@ -22,10 +22,11 @@ type Props = {
 };
 
 /** A second film at random, further down Home, as wide as the page. */
-export function FilmCard({ title, item: wanted, active, onShuffle, onLayout }: Props) {
+export function FilmCard({ title, item: picked, active, onShuffle, onLayout }: Props) {
   const c = useColors();
   const wide = useWide();
   const gutter = useGutter();
+  const wanted = useClipTurn(picked, active);
   const [item, setItem] = useState(wanted);
   const { heroSound, setHeroSound } = useSettings();
   return (
@@ -43,7 +44,7 @@ export function FilmCard({ title, item: wanted, active, onShuffle, onLayout }: P
             label={`${title}: show another`}
             onPress={onShuffle}
             color={c.textMuted}
-            disabled={item.mediaId !== wanted.mediaId}
+            disabled={item.mediaId !== picked.mediaId}
           />
         </View>
       </SectionHeader>

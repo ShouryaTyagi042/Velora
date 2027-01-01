@@ -1,12 +1,12 @@
 import { useEventListener } from 'expo';
 import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { authedSource } from '@/api/client';
-import { absolute, type VideoShortItem } from '@/api/shorts';
+import { absolute, clipsFrom, type VideoShortItem } from '@/api/shorts';
 import { useSound } from '@/components/ClipLoop';
 import { useSoundTurn } from '@/live/sound';
 import { fill, useReduceMotion } from '@/theme/theme';
@@ -14,6 +14,32 @@ import { fill, useReduceMotion } from '@/theme/theme';
 const FADE_MS = 300;
 /** A clip that isn't playing by now comes in as its poster. */
 const GIVE_UP_MS = 4000;
+/** How long one of a film's clips plays before the next comes in, as on the smaller cards. */
+const stayFor = () => 7000 + Math.random() * 3000;
+
+/**
+ * The film, as one of its clips after another while `run`: the same film with another clipUrl every
+ * few seconds, start to end, so FilmClip fades from one to the next. Another film starts again from its first.
+ */
+export function useClipTurn(item: VideoShortItem, run: boolean): VideoShortItem {
+  const reduce = useReduceMotion();
+  const [turn, setTurn] = useState({ of: item, k: 0 });
+  if (turn.of !== item) setTurn({ of: item, k: 0 });
+  const count = item.clips?.length ?? 0;
+  const k = turn.of === item ? turn.k : 0;
+  const on = run && !reduce && count > 1;
+  useEffect(() => {
+    if (!on) return;
+    const t = setTimeout(() => setTurn((x) => ({ of: x.of, k: x.k + 1 })), stayFor());
+    return () => clearTimeout(t);
+  }, [on, k]);
+  // From the film's first clip on, in order, as Shorts plays them.
+  return useMemo(() => {
+    const url = clipsFrom(item)[k % clipsFrom(item).length].url;
+    return url === item.clipUrl ? item : { ...item, clipUrl: url };
+  }, [item, k]);
+}
+
 type Props = {
   /** What shows. */
   film: VideoShortItem;

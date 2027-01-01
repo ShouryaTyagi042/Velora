@@ -4,6 +4,9 @@ import { baseUrl, getJSON, query, type RequestOptions } from './client';
 /** Missing fields: no, or an older server. */
 type Shared = { anime?: boolean; actors?: string[]; favorite?: boolean; watchLater?: boolean };
 
+/** One of a film's clips, and where in the film it starts. */
+export type Clip = { url: string; startMs: number; durationMs: number };
+
 export type VideoShortItem = Shared & {
   kind: 'video';
   mediaId: string;
@@ -11,6 +14,8 @@ export type VideoShortItem = Shared & {
   version: string;
   thumbnailUrl: string;
   clipUrl: string;
+  /** All of the film's clips, clipUrl among them, in the film's order. Older servers: missing. */
+  clips?: Clip[];
   n: number;
   startMs: number;
   durationMs: number;
@@ -30,6 +35,12 @@ export type ComicShortItem = Shared & {
 };
 
 export type ShortItem = VideoShortItem | ComicShortItem;
+
+/** The film's clips in the film's order, start to end. An older server: the one the feed picked, only. */
+export function clipsFrom(item: VideoShortItem): Clip[] {
+  const all = item.clips ?? [];
+  return all.length > 0 ? all : [{ url: item.clipUrl, startMs: item.startMs, durationMs: item.durationMs }];
+}
 export type ShortsPage = { seed: string; items: ShortItem[]; nextCursor?: string };
 
 export const getShorts = (o: { kind?: ListKind; seed?: string; cursor?: string; limit?: number }, r?: RequestOptions) =>

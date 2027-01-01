@@ -237,6 +237,8 @@ say what to do.
 
 ### Fixed
 
+- The film at the top of Home, Something to watch and Anime to watch turn through the film's
+  clips, as the smaller cards do, instead of looping one clip.
 - The layout button (grid, large, list) could vanish after a change of layout: its new icon
   zoomed in from nothing with an animation that doesn't always run in a list's header. Changing
   icons, ticks and card badges now spring from a smaller size that rests at full, so they show

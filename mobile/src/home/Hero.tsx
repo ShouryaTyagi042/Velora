@@ -9,7 +9,7 @@ import { openDetails, playVideo } from '@/nav';
 import { useSettings } from '@/settings/settings';
 import { fadeInto, scrim, space, useColors, useGutter, useWide } from '@/theme/theme';
 
-import { FilmClip } from './FilmClip';
+import { FilmClip, useClipTurn } from './FilmClip';
 
 /** Most of the window, with the next section showing below so it's plain there is more. */
 export function useHeroHeight(): number {
@@ -30,11 +30,12 @@ type Props = {
  * A film picked at random, across the top of Home and fading into the page like an actor's picture
  * on theirs: its poster, then a looping clip, muted unless the user turned its sound on.
  */
-export function Hero({ item: wanted, active, onShuffle }: Props) {
+export function Hero({ item: picked, active, onShuffle }: Props) {
   const c = useColors();
   const wide = useWide();
   const gutter = useGutter();
   const height = useHeroHeight();
+  const wanted = useClipTurn(picked, active);
   const [item, setItem] = useState(wanted);
   const { heroSound, setHeroSound } = useSettings();
   return (
@@ -83,7 +84,7 @@ export function Hero({ item: wanted, active, onShuffle }: Props) {
               icon="shuffle"
               label="Pick another film"
               onPress={onShuffle}
-              disabled={item.mediaId !== wanted.mediaId}
+              disabled={item.mediaId !== picked.mediaId}
             />
           </View>
         </View>
