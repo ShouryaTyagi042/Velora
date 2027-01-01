@@ -1,7 +1,6 @@
 import { Image } from 'expo-image';
 import { useState } from 'react';
 import { StyleSheet, View, type ViewStyle } from 'react-native';
-import Animated, { LayoutAnimationConfig, ZoomIn, ZoomOut } from 'react-native-reanimated';
 
 import { authedSource } from '@/api/client';
 import { thumbnailUrl, type Media } from '@/api/media';
@@ -11,13 +10,11 @@ import { PreviewOverlay } from '@/preview/PreviewProvider';
 import { motion, palette, radius, scrim, space, useColors, useReduceMotion } from '@/theme/theme';
 
 import { Icon } from './Icon';
+import { Pop } from './IconMotion';
 import { MediaLoop } from './MediaLoop';
 import { OnPicture } from './OnPicture';
 import { ProgressBar } from './ProgressBar';
 import { Text } from './Text';
-
-const BADGE_IN = ZoomIn.springify().damping(12).stiffness(260);
-const BADGE_OUT = ZoomOut.duration(150);
 
 /** The card/detail image: the thumbnail when there is one, a kind icon while pending or on error. */
 export function Poster({
@@ -49,6 +46,19 @@ export function Poster({
   const mark = useMarks().get(media.id);
   const favorite = saved && (mark?.favorite ?? !!media.favorite);
   const later = saved && (mark?.watchLater ?? !!media.watchLater);
+  // Counts of times each was put on since the card showed: a badge added now springs in, one the
+  // card came with does not. Adjusted while rendering, as React suggests for state following props.
+  const [was, setWas] = useState({ favorite, later, added: { favorite: 0, later: 0 } });
+  if (was.favorite !== favorite || was.later !== later)
+    setWas({
+      favorite,
+      later,
+      added: {
+        favorite: was.added.favorite + (favorite && !was.favorite ? 1 : 0),
+        later: was.added.later + (later && !was.later ? 1 : 0),
+      },
+    });
+  const added = was.added;
   const uri = thumbnailUrl(media);
   const [failed, setFailed] = useState<string>();
   const aspect = media.kind === 'video' ? 16 / 9 : 2 / 3;
@@ -98,21 +108,20 @@ export function Poster({
           <Icon name="play" color={palette.dark.text} />
         </View>
       )}
-      {/* Always there, so a badge added later springs in and one shown with the card does not. */}
-      <LayoutAnimationConfig skipEntering>
+      {(favorite || later) && (
         <View style={styles.saved} pointerEvents="none">
           {favorite && (
-            <Animated.View style={styles.mark} entering={BADGE_IN} exiting={BADGE_OUT}>
+            <Pop run={added.favorite} style={styles.mark}>
               <Icon name="favoriteOn" size="sm" color={palette.dark.text} label="Favourite" />
-            </Animated.View>
+            </Pop>
           )}
           {later && (
-            <Animated.View style={styles.mark} entering={BADGE_IN} exiting={BADGE_OUT}>
+            <Pop run={added.later} style={styles.mark}>
               <Icon name="laterOn" size="sm" color={palette.dark.text} label="Watch later" />
-            </Animated.View>
+            </Pop>
           )}
         </View>
-      </LayoutAnimationConfig>
+      )}
       {!large && media.progress?.completed && (
         <View style={[styles.badge, styles.done]}>
           <Icon name="check" size="sm" color={palette.dark.text} />

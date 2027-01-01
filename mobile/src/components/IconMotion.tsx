@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import type { StyleProp, ViewStyle } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -6,7 +7,6 @@ import Animated, {
   withSequence,
   withSpring,
   withTiming,
-  ZoomIn,
 } from 'react-native-reanimated';
 
 import { Icon, type IconName } from './Icon';
@@ -23,7 +23,7 @@ export function useIconPress(icon: IconName) {
   const size = useSharedValue(1);
   const spins = SPINS.has(icon);
   const style = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${turn.value}deg` }, { scale: size.value }],
+    transform: [{ rotate: `${turn.get()}deg` }, { scale: Math.min(1, size.get()) }],
   }));
   const play = () => {
     if (!spins) return;
@@ -38,17 +38,39 @@ export function useIconPress(icon: IconName) {
 type SwapProps = { name: IconName; render?: (name: IconName) => ReactNode };
 
 /**
- * An icon that zooms in when it changes to another (play to pause, muted to sound), not when the
- * screen first shows it.
+ * An icon that springs up when it changes to another (play to pause, muted to sound), not when
+ * the screen first shows it. Driven by a value that rests at full size, so an animation that
+ * doesn't run (in a list's header, say) leaves the icon shown, never at nothing.
  */
 export function SwapIcon({ name, render }: SwapProps) {
   // Adjusted while rendering, as React suggests for state that follows a prop.
-  const [seen, setSeen] = useState({ name, moved: false });
-  if (seen.name !== name) setSeen({ name, moved: true });
-  const changed = seen.moved || seen.name !== name;
-  return (
-    <Animated.View key={name} entering={changed ? ZoomIn.springify().damping(14).stiffness(260) : undefined}>
-      {render ? render(name) : <Icon name={name} />}
-    </Animated.View>
-  );
+  const [seen, setSeen] = useState({ name, moved: 0 });
+  if (seen.name !== name) setSeen({ name, moved: seen.moved + 1 });
+  const moved = seen.moved;
+  const size = useSharedValue(1);
+  useEffect(() => {
+    if (!moved) return;
+    size.set(0.55);
+    size.set(withSpring(1, { damping: 14, stiffness: 300 }));
+  }, [moved, size]);
+  // Never above 1: a symbol drawn larger than its size blurs.
+  const style = useAnimatedStyle(() => ({ transform: [{ scale: Math.min(1, size.get()) }] }));
+  return <Animated.View style={style}>{render ? render(name) : <Icon name={name} />}</Animated.View>;
+}
+
+type PopProps = { run: number; children: ReactNode; style?: StyleProp<ViewStyle> };
+
+/**
+ * Springs its contents up from smaller whenever `run` changes to a number above 0, including when
+ * it first shows with one: a badge just added, a tick just chosen. Rests at full size.
+ */
+export function Pop({ run, children, style }: PopProps) {
+  const size = useSharedValue(1);
+  useEffect(() => {
+    if (!run) return;
+    size.set(0.4);
+    size.set(withSpring(1, { damping: 12, stiffness: 280 }));
+  }, [run, size]);
+  const look = useAnimatedStyle(() => ({ transform: [{ scale: Math.min(1, size.get()) }] }));
+  return <Animated.View style={[style, look]}>{children}</Animated.View>;
 }

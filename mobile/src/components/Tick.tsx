@@ -1,9 +1,9 @@
 import { StyleSheet, View } from 'react-native';
-import Animated, { ZoomIn } from 'react-native-reanimated';
 
 import { iconSize, useColors } from '@/theme/theme';
 
 import { Icon } from './Icon';
+import { Pop } from './IconMotion';
 
 type Props = {
   on: boolean;
@@ -19,9 +19,9 @@ export function Tick({ on, color, size = 'md', box }: Props) {
   if (!on) return box ? <Icon name="unticked" size={size} color={c.textFaint} /> : null;
   return (
     <View style={styles.box}>
-      <Animated.View entering={ZoomIn.springify().damping(12).stiffness(300)}>
+      <Pop run={1}>
         <Icon name="ticked" size={size} color={color ?? c.accent} />
-      </Animated.View>
+      </Pop>
     </View>
   );
 }

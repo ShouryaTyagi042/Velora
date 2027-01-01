@@ -9,6 +9,7 @@ Where it disagrees with the sections below, this one is current.
 
 | Change | Why |
 |---|---|
+| Changing icons spring from smaller instead of zooming in from nothing | The layout button's icon could stay at nothing after a change of layout |
 | Buttons give under the finger and spring back | A press is felt before what it starts has happened |
 | Favourite: the heart fills from its middle, grows and sends out a ring. Watch later: the bookmark fills top-down and shakes | Each gesture says what was done, so the change of icon isn't missed |
 | Shuffle turns once around when pressed; play/pause and other changing icons zoom in | The new pick reads as rolled, and the new state as new |

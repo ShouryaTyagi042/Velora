@@ -224,6 +224,10 @@ say what to do.
 
 ### Fixed
 
+- The layout button (grid, large, list) could vanish after a change of layout: its new icon
+  zoomed in from nothing with an animation that doesn't always run in a list's header. Changing
+  icons, ticks and card badges now spring from a smaller size that rests at full, so they show
+  whether or not the animation runs.
 - Lists that load a page at a time (a library, an actor's or series' page) no longer shrink back to
   their first page when you come back from the player and that page has changed, for example
   because what you just watched moved up under "Recently played". The reload fetches as many rows
