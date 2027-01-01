@@ -13,6 +13,8 @@ say what to do.
 
 ### Added
 
+- Settings, Reading: "Covers in Shorts" starts each comic short with the comic's cover, before its
+  pages from the start, middle and end, shuffled or not. Off by default, as before.
 - Shorts: All, Videos, Anime and Comics along the top, to see one kind only; the choice is kept.
   Anime shows once there is some. Uses the `kind` that `/api/shorts` already takes.
 - Comic shorts: "Pages" on the right shows other pages of the same comic, picked at random in the

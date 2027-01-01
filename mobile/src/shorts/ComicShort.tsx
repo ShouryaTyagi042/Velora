@@ -11,6 +11,7 @@ import { Button } from '@/components/Button';
 import { Text } from '@/components/Text';
 import { haptic } from '@/haptics';
 import { openDetails, readComic } from '@/nav';
+import { useSettings } from '@/settings/settings';
 import { hitTarget, palette, radius, scrim, space } from '@/theme/theme';
 
 import { Rail, RAIL_SPACE } from './Rail';
@@ -25,16 +26,22 @@ type Props = { item: ComicShortItem; active: boolean; height: number; topInset: 
 
 /** Pages from the start, middle and end: auto-advances, tap left/right to step, hold to pause. */
 export function ComicShort({ item, active, height, topInset, bottomInset }: Props) {
-  const [page, setPage] = useState(0);
+  const [at, setPage] = useState(0);
   const [held, setHeld] = useState(false);
   // Pages picked here instead of the server's, after a shuffle.
   const [picked, setPicked] = useState<number[]>();
   const [busy, setBusy] = useState(false);
-  const urls = picked
-    ? picked.map((n) => pageUrl(item.mediaId, n, item.version))
-    : item.pageUrls.map((u) => absolute(u));
+  const { shortsCovers } = useSettings();
+  const inside = picked
+    ? picked.map((n) => ({ n, url: pageUrl(item.mediaId, n, item.version) }))
+    : item.pageUrls.map((u, i) => ({ n: item.pages?.[i] ?? item.startPage + i, url: absolute(u) }));
+  // The cover first when asked for, unless the pages start with it already.
+  const shown =
+    shortsCovers && inside[0]?.n !== 1 ? [{ n: 1, url: pageUrl(item.mediaId, 1, item.version) }, ...inside] : inside;
+  const urls = shown.map((p) => p.url);
   const last = urls.length - 1;
-  const numberOf = (i: number) => picked?.[i] ?? item.pages?.[i] ?? item.startPage + i;
+  const page = Math.min(at, last); // the cover can be turned off while a short is showing
+  const numberOf = (i: number) => shown[i]?.n ?? 1;
   // A comic shown whole has no other pages to show.
   const shuffles = item.pageUrls.length >= SHORT_PAGES;
   const shuffle = async () => {

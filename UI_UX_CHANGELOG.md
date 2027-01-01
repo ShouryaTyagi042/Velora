@@ -60,6 +60,7 @@ Where it disagrees with the sections below, this one is current.
 | Actor and series pages: the button at the top right is the actor's picture, 64 pt in a ring, and opens their profile: picture, count, Favourites and Watch later rows of their items, and Change cover video | Asked for. A sheet, not more rows on the page: the page stays their whole list, and what is saved of theirs is one press away from wherever it is scrolled to, since the button stays in the corner. Tag pages keep the icon, having no picture of their own |
 | Shorts: All / Videos / Anime / Comics along the top over a short scrim, kept between visits; comics' page bars moved below them | Asked for. Anime only once there is some, so an empty choice isn't offered |
 | Comic shorts: a Pages button on the rail picks other pages of the comic at random, still a run from each third | Asked for. Pages, unlike clips, aren't made ahead, so a new pick costs only loading two pages |
+| Settings, Reading: Covers in Shorts, off by default, puts the comic's cover first in its short | Asked for. An option, since the cover is also the card everywhere else; shuffled pages keep it first |
 | Over a hundred actors: a find field on Actors, a Recently added order, twenty at most on Search | A wheel finds a letter, not a name, and a row of a hundred cards is never scrolled to its end |
 | Layout button beside sorting: Grid, Large, List | Asked for: two to a row, one to a row, titles with small pictures |
 

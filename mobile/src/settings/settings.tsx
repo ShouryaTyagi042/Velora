@@ -29,6 +29,9 @@ type Settings = {
   setComicLayout: (l: LibraryLayout) => void;
   shortsKind: ShortsKind;
   setShortsKind: (k: ShortsKind) => void;
+  /** Comic shorts open on the comic's cover, before the pages picked from inside it. */
+  shortsCovers: boolean;
+  setShortsCovers: (on: boolean) => void;
 };
 
 const SettingsContext = createContext<Settings | null>(null);
@@ -44,6 +47,7 @@ type Stored = {
   videoLayout?: LibraryLayout;
   comicLayout?: LibraryLayout;
   shortsKind?: ShortsKind;
+  shortsCovers?: boolean;
 };
 
 /** App-wide preferences, persisted on the device. */
@@ -56,6 +60,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     videoLayout: 'grid',
     comicLayout: 'grid',
     shortsKind: 'all',
+    shortsCovers: false,
   });
 
   useEffect(() => {
@@ -88,6 +93,8 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       setComicLayout: (l: LibraryLayout) => save({ comicLayout: l }),
       shortsKind: stored.shortsKind,
       setShortsKind: (k: ShortsKind) => save({ shortsKind: k }),
+      shortsCovers: stored.shortsCovers,
+      setShortsCovers: (on: boolean) => save({ shortsCovers: on }),
     };
   }, [stored]);
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;

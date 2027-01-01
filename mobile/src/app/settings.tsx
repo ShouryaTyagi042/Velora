@@ -138,8 +138,17 @@ export default function Settings() {
         </Row>
       </Section>
       <Section title="Reading">
-        <Row label="Turn pages" detail="Also on the reader’s top bar.">
+        <Row label="Turn pages" detail="Also in the reader’s motion controls.">
           <DirectionPicker />
+        </Row>
+        <Row label="Covers in Shorts" detail="Start each comic short with the comic’s cover.">
+          <Switch
+            value={s.shortsCovers}
+            onValueChange={s.setShortsCovers}
+            accessibilityLabel="Covers in Shorts"
+            trackColor={{ true: c.accent, false: c.border }}
+            {...webThumb}
+          />
         </Row>
       </Section>
       <Section title="Library">
