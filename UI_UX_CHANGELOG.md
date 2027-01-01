@@ -9,6 +9,7 @@ Where it disagrees with the sections below, this one is current.
 
 | Change | Why |
 |---|---|
+| Coming back from the player keeps a long list as long as it was | It fell back to one page when the first page had changed, and the scroll position with it |
 | Tab pages end above the tab bar | It covered the last row: iOS only makes room by itself when a list is the first thing on the page |
 | The random film fills the top two thirds of Home and fades into the page, as an actor's picture does on theirs | The top was an empty title bar, and the film sat third |
 | Velora bar appears once you have scrolled; over the film there are only the buttons | Room for the picture |

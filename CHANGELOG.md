@@ -211,6 +211,10 @@ say what to do.
 
 ### Fixed
 
+- Lists that load a page at a time (a library, an actor's or series' page) no longer shrink back to
+  their first page when you come back from the player and that page has changed, for example
+  because what you just watched moved up under "Recently played". The reload fetches as many rows
+  as were on screen, 200 at a time.
 - Reader: swiping turned no pages, sideways or down. Each page's drag, there to move a zoomed page,
   took every swipe; it now listens only while zoomed.
 - Home: showing another film, at the top or under "Something to watch", stood still on a picture before
