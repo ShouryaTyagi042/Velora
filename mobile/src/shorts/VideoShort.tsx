@@ -27,7 +27,7 @@ const c = palette.dark;
 
 type Props = {
   item: VideoShortItem;
-  /** Its players: the one showing, and under it the next clip, waiting. */
+  /** Its players: the one showing, and under it the next and previous clips, waiting. */
   views: ShortView[];
   /** Which of the film's clips is showing. */
   step: ClipStep | null;

@@ -38,8 +38,8 @@ export type ShortView = { player: VideoPlayer; key: number; shown: boolean };
 
 const slotOf = (i: number) => ((i % 3) + 3) % 3;
 
-/** Which of the four players does what: one for each of three items, and the spare. */
-type Roles = { slots: [number, number, number]; spare: number };
+/** Which of the five players does what: one for each of three items, and the two spares. */
+type Roles = { slots: [number, number, number]; next: number; prev: number };
 
 /**
  * Players for a swipe feed. The current item plays, one of its film's clips after another; the next
@@ -47,20 +47,22 @@ type Roles = { slots: [number, number, number]; spare: number };
  * loaded for a swipe back. Item i always uses slot i mod 3, so a player is reused, never created,
  * while scrolling.
  *
- * A fourth player, the spare, holds the current film's next clip, loaded and waiting on its first
- * frame under the one playing. When the clip ends, or is swiped on from, the two trade places: the
- * join shows no loading.
+ * Two more players, the spares, hold the current film's next and previous clips, loaded and waiting
+ * on their first frames under the one playing. When the clip ends, or is swiped from, the spare
+ * takes its place and the clip left becomes the other spare, back at its start: a join either way
+ * shows no loading.
  */
 export function useShortsPool(items: ShortItem[], index: number, active: boolean, muted: boolean) {
   const p0 = useVideoPlayer(null, setup);
   const p1 = useVideoPlayer(null, setup);
   const p2 = useVideoPlayer(null, setup);
   const p3 = useVideoPlayer(null, setup);
-  const pool = [p0, p1, p2, p3];
-  const [roles, setRoles] = useState<Roles>({ slots: [0, 1, 2], spare: 3 });
+  const p4 = useVideoPlayer(null, setup);
+  const pool = [p0, p1, p2, p3, p4];
+  const [roles, setRoles] = useState<Roles>({ slots: [0, 1, 2], next: 3, prev: 4 });
   /** What each player was asked to load, and what it has. */
-  const asked = useRef<(string | null)[]>([null, null, null, null]);
-  const ready = useRef<(string | null)[]>([null, null, null, null]);
+  const asked = useRef<(string | null)[]>([null, null, null, null, null]);
+  const ready = useRef<(string | null)[]>([null, null, null, null, null]);
   const current = useRef<number | null>(null); // the player in view, for loads that finish after a swipe
   // Which of its clips, start to end, each film is on; a film not in here is on its first.
   const [steps, setSteps] = useState<Record<string, number>>({});
@@ -80,7 +82,7 @@ export function useShortsPool(items: ShortItem[], index: number, active: boolean
   });
 
   useEffect(() => {
-    const players = [p0, p1, p2, p3];
+    const players = [p0, p1, p2, p3, p4];
     const load = (n: number, url: string, play: boolean) => {
       const p = players[n];
       if (asked.current[n] === url) {
@@ -108,31 +110,38 @@ export function useShortsPool(items: ShortItem[], index: number, active: boolean
       }
       load(n, url, offset === 0 && active);
     }
-    // The spare waits on the current film's next clip; with only one clip it has nothing to do.
+    // The spares wait on the current film's next and previous clips; with only one they have nothing to do.
     const step = stepOf(index);
-    if (step && step.count > 1) load(roles.spare, urlOf(index, 1)!, false);
-    else players[roles.spare].pause();
+    for (const [n, ahead] of [
+      [roles.next, 1],
+      [roles.prev, -1],
+    ]) {
+      if (step && step.count > 1) load(n, urlOf(index, ahead)!, false);
+      else players[n].pause();
+    }
     if (!active) players.forEach((p) => p.pause());
     // stepOf reads items and steps, both here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items, index, active, steps, roles, p0, p1, p2, p3]);
+  }, [items, index, active, steps, roles, p0, p1, p2, p3, p4]);
 
-  /** On by `by` clips in the current film: forward to the spare when it is ready, else load in place. */
+  /** On by `by` clips in the current film, to the spare on that side when it is ready, else loaded in place. */
   const move = (by: number) => {
     const item = items[index];
     const step = stepOf(index);
     if (!item || item.kind !== 'video' || !step) return;
     const here = roles.slots[slotOf(index)];
     if (step.count < 2) return fromStart(pool[here], active, hush.current);
-    const next = absolute(stepOf(index, by)!.clip.url);
-    if (ready.current[roles.spare] === next) {
-      // The spare already shows that clip's first frame: it goes on top and plays, the other waits.
+    const to = absolute(stepOf(index, by)!.clip.url);
+    const spare = by > 0 ? roles.next : roles.prev;
+    if (ready.current[spare] === to) {
+      // The spare already shows that clip's first frame: it goes on top and plays. The clip left is
+      // on the other side of it now, so it waits there, from its start; the far spare is free.
       const slots = [...roles.slots] as Roles['slots'];
-      slots[slotOf(index)] = roles.spare;
-      pool[here].pause();
-      fromStart(pool[roles.spare], active, hush.current);
-      current.current = active ? roles.spare : null;
-      setRoles({ slots, spare: here });
+      slots[slotOf(index)] = spare;
+      fromStart(pool[here], false, hush.current);
+      fromStart(pool[spare], active, hush.current);
+      current.current = active ? spare : null;
+      setRoles(by > 0 ? { slots, next: roles.prev, prev: here } : { slots, next: here, prev: roles.next });
     }
     setSteps((s) => ({ ...s, [item.mediaId]: (s[item.mediaId] ?? 0) + by }));
   };
@@ -145,20 +154,22 @@ export function useShortsPool(items: ShortItem[], index: number, active: boolean
   useEventListener(p1, 'playToEnd', () => ended(1));
   useEventListener(p2, 'playToEnd', () => ended(2));
   useEventListener(p3, 'playToEnd', () => ended(3));
+  useEventListener(p4, 'playToEnd', () => ended(4));
 
   useEffect(() => {
     hush.current = muted;
-    [p0, p1, p2, p3].forEach((p) => setMuted(p, muted));
-  }, [muted, p0, p1, p2, p3]);
+    [p0, p1, p2, p3, p4].forEach((p) => setMuted(p, muted));
+  }, [muted, p0, p1, p2, p3, p4]);
 
   /**
    * The players to draw for item i, or none outside the window: its own, and under it, for the
-   * current item, the spare with the next clip. Always in the same order, so a swap moves no view.
+   * current item, the spares with the next and previous clips. Always in the same order, so a swap
+   * moves no view.
    */
   const viewsFor = (i: number): ShortView[] => {
     if (Math.abs(i - index) > 1) return [];
     const own = roles.slots[slotOf(i)];
-    const keys = i === index && (stepOf(i)?.count ?? 0) > 1 ? [own, roles.spare] : [own];
+    const keys = i === index && (stepOf(i)?.count ?? 0) > 1 ? [own, roles.next, roles.prev] : [own];
     return keys.sort((a, b) => a - b).map((key) => ({ player: pool[key], key, shown: key === own }));
   };
   return { viewsFor, stepOf, move };
