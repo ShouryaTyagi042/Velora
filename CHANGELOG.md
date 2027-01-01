@@ -13,6 +13,8 @@ say what to do.
 
 ### Added
 
+- Libraries: once the bar with the layout button has scrolled away, the same button floats in the
+  bottom corner, so Grid, Large or List can be changed without scrolling back up.
 - **Sorting either way**, as in a music app's playlists: an arrow beside the sort turns it around,
   and choosing the sort already chosen does too. Videos, comics, an actor's or series' page,
   Favourites, Watch later, tags and the Actors tab. The direction of Videos and Comics is kept with

@@ -10,7 +10,7 @@ import { TextTabs } from '@/components/TextTabs';
 import { plural } from '@/format';
 import { usePagedList } from '@/hooks/usePagedList';
 import { useRefetchOnReturn } from '@/hooks/useRefetchOnReturn';
-import { useSettings } from '@/settings/settings';
+import { useSettings, type LibraryLayout } from '@/settings/settings';
 import { space, useGutter } from '@/theme/theme';
 
 import { ByActor } from './ByActor';
@@ -77,6 +77,13 @@ export function Collection({ of, top, empty, bottomInset, rail }: Props) {
     ...(video ? VIDEO_SORTS : COMIC_SORTS),
   ];
   const byActor = grouped && video;
+  const layoutMenu = {
+    value: video ? videoLayout : comicLayout,
+    onChange: (to: LibraryLayout) => {
+      (video ? setVideoLayout : setComicLayout)(to);
+      top?.toTop();
+    },
+  };
   const refreshControl = (
     <RefreshControl
       refreshing={list.refreshing}
@@ -112,15 +119,7 @@ export function Collection({ of, top, empty, bottomInset, rail }: Props) {
             setWay(o);
           }}
         />
-        {!byActor && (
-          <LayoutMenu
-            value={video ? videoLayout : comicLayout}
-            onChange={(to) => {
-              (video ? setVideoLayout : setComicLayout)(to);
-              top?.toTop();
-            }}
-          />
-        )}
+        {!byActor && <LayoutMenu value={layoutMenu.value} onChange={layoutMenu.onChange} />}
       </View>
     </View>
   ) : undefined;
@@ -148,6 +147,7 @@ export function Collection({ of, top, empty, bottomInset, rail }: Props) {
       key={kind}
       kind={video ? 'video' : 'comic'}
       layout={video ? videoLayout : comicLayout}
+      layoutMenu={list.total ? layoutMenu : undefined}
       list={list}
       rail={rail}
       bottomInset={bottomInset}

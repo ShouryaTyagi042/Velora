@@ -54,6 +54,7 @@ Where it disagrees with the sections below, this one is current.
 | Reader: motion, a Play button that turns a page every 1 to 4 seconds, set on a slider beside it by half seconds, with previous and next either side. It stops at the last page, and waits while zoomed or scrubbing | Asked for |
 | Reader: Sideways / Down moved from the top bar to the start of the motion row | Asked for |
 | Sorting can be turned around, as in a music app's playlists: an arrow beside the sort turns it, and in the sheet choosing the sort already chosen does too. The sheet says which way it runs (A to Z, Newest first, Shortest first…). Videos, comics, an actor's page, Favourites / Watch later, tags and the Actors tab | Asked for. "Longest first" is now Length, "Most videos" Videos, "Last saved" Recently saved, since either way is now possible. The wheel of letters shows only for names A to Z |
+| Libraries: once the bar with the layout button has scrolled away, the same button floats in the bottom corner | Asked for. A long list no longer needs scrolling back up to change Grid, Large or List. All videos keeps its bar on top, so it needs none |
 | Over a hundred actors: a find field on Actors, a Recently added order, twenty at most on Search | A wheel finds a letter, not a name, and a row of a hundred cards is never scrolled to its end |
 | Layout button beside sorting: Grid, Large, List | Asked for: two to a row, one to a row, titles with small pictures |
 

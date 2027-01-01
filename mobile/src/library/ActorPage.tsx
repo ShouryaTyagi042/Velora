@@ -65,6 +65,17 @@ function Page({ name, filing }: Props) {
       <MediaGrid
         kind="video"
         layout={videoLayout}
+        layoutMenu={
+          (list.total ?? 0) > 1
+            ? {
+                value: videoLayout,
+                onChange: (to) => {
+                  setVideoLayout(to);
+                  top.toTop();
+                },
+              }
+            : undefined
+        }
         list={list}
         on={name}
         rail={false}

@@ -42,6 +42,7 @@ function Comics() {
       <MediaGrid
         kind="comic"
         layout={comicLayout}
+        layoutMenu={{ value: comicLayout, onChange: setComicLayout }}
         list={list}
         bottomInset={tabInset}
         refreshControl={rescan.control}

@@ -1,17 +1,20 @@
 import { useRef, useState, type ReactElement } from 'react';
 import { ActivityIndicator, FlatList, StyleSheet, View, type RefreshControlProps } from 'react-native';
+import Animated, { FadeIn, FadeOut, ReduceMotion } from 'react-native-reanimated';
 
 import type { Media, MediaKind } from '@/api/media';
 import { MAX_LIVE } from '@/hooks/useActorClips';
 import type { usePagedList } from '@/hooks/usePagedList';
 import { useLiveList, type Box } from '@/live/Live';
 import type { LibraryLayout } from '@/settings/settings';
-import { space, useGrid } from '@/theme/theme';
+import { motion, radius, space, useColors, useGrid } from '@/theme/theme';
 
 import { ErrorView } from './ErrorView';
+import { LayoutMenu } from './LayoutMenu';
 import { MediaCard, MediaRow, ROW_THUMB } from './MediaCard';
 import { Notice } from './Notice';
 import { CardGridSkeleton, ListSkeleton } from './Skeleton';
+import { Surface } from './Surface';
 
 type Props = {
   kind: MediaKind;
@@ -26,6 +29,11 @@ type Props = {
   on?: string;
   /** Beside the web's side navigation. */
   rail?: boolean;
+  /**
+   * The layout button that is in the header: once the header has scrolled away, the same button
+   * floats in the corner, so a long list can be changed without going back up.
+   */
+  layoutMenu?: { value: LibraryLayout; onChange: (v: LibraryLayout) => void };
   /** Something in the header is playing: the cards wait. */
   still?: boolean;
   /** How far down it is scrolled. */
@@ -52,7 +60,9 @@ export function MediaGrid({
   rail,
   still = false,
   onScrolled,
+  layoutMenu,
 }: Props) {
+  const c = useColors();
   const video = kind === 'video';
   const { columns, cardWidth, gap, gutter } = useGrid(COLUMNS[layout][kind], {
     fewest: COLUMNS[layout].fewest,
@@ -65,6 +75,8 @@ export function MediaGrid({
   const { live: mine, take } = useLiveList('grid', box);
   const live = mine && !still;
   const y = useRef(0);
+  const headerHeight = useRef(0);
+  const [floating, setFloating] = useState(false);
   const [front, setFront] = useState<string[]>([]);
   // A FlatList can't be given another one later.
   const [onViewable] = useState(() => ({ viewableItems }: { viewableItems: { item: Media }[] }) => {
@@ -93,7 +105,16 @@ export function MediaGrid({
           { paddingBottom: bottomInset + space.xxl },
         ]}
         refreshControl={refreshControl}
-        ListHeaderComponent={header}
+        ListHeaderComponent={
+          header && (
+            <View
+              onLayout={(e) => {
+                headerHeight.current = e.nativeEvent.layout.height;
+              }}>
+              {header}
+            </View>
+          )
+        }
         ListEmptyComponent={
           items ? (
             empty
@@ -139,9 +160,29 @@ export function MediaGrid({
           if (Math.abs(to - y.current) > 1) take();
           y.current = to;
           onScrolled?.(to);
+          // Past the header's own button, less a little: the two are never both out of reach.
+          const past = to > Math.max(headerHeight.current - space.xxl, space.xxl * 2);
+          if (past !== floating) setFloating(past);
         }}
         scrollEventThrottle={64}
       />
+      {layoutMenu && floating && (
+        <Animated.View
+          entering={FadeIn.duration(motion.fast).reduceMotion(ReduceMotion.System)}
+          exiting={FadeOut.duration(motion.fast).reduceMotion(ReduceMotion.System)}
+          style={[styles.float, { right: gutter, bottom: bottomInset + space.md }]}>
+          <Surface role="control" interactive style={styles.pill}>
+            <LayoutMenu
+              value={layoutMenu.value}
+              color={c.text}
+              onChange={(to) => {
+                setFloating(false); // the new layout is a new list, at its top
+                layoutMenu.onChange(to);
+              }}
+            />
+          </Surface>
+        </Animated.View>
+      )}
     </View>
   );
 }
@@ -151,4 +192,6 @@ const styles = StyleSheet.create({
   content: { rowGap: space.xl, flexGrow: 1 },
   rows: { rowGap: space.md },
   footer: { paddingVertical: space.lg },
+  float: { position: 'absolute' },
+  pill: { borderRadius: radius.pill, overflow: 'hidden' },
 });

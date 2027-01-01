@@ -12,10 +12,10 @@ const LAYOUTS: (Option<LibraryLayout> & { icon: LibraryLayout })[] = [
   { value: 'list', label: 'List', icon: 'list' },
 ];
 
-type Props = { value: LibraryLayout; onChange: (v: LibraryLayout) => void };
+type Props = { value: LibraryLayout; onChange: (v: LibraryLayout) => void; color?: string };
 
 /** Shows how the library is laid out; pressing it offers the others. */
-export function LayoutMenu({ value, onChange }: Props) {
+export function LayoutMenu({ value, onChange, color }: Props) {
   const c = useColors();
   const [open, setOpen] = useState(false);
   const { icon, label } = LAYOUTS.find((o) => o.value === value) ?? LAYOUTS[0];
@@ -25,7 +25,7 @@ export function LayoutMenu({ value, onChange }: Props) {
         icon={icon}
         label={`Layout: ${label.toLowerCase()}. Change`}
         onPress={() => setOpen(true)}
-        color={c.textMuted}
+        color={color ?? c.textMuted}
       />
       {open && (
         <OptionSheet
