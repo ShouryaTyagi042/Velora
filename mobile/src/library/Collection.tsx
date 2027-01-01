@@ -1,7 +1,7 @@
 import { useState, type ReactElement } from 'react';
 import { RefreshControl, StyleSheet, View } from 'react-native';
 
-import type { ListOptions, MediaSort } from '@/api/media';
+import type { ListOptions, MediaSort, SortOrder } from '@/api/media';
 import { LayoutMenu } from '@/components/LayoutMenu';
 import { MediaGrid } from '@/components/MediaGrid';
 import { SortMenu, type SortOption } from '@/components/SortMenu';
@@ -14,12 +14,12 @@ import { useSettings } from '@/settings/settings';
 import { space, useGutter } from '@/theme/theme';
 
 import { ByActor } from './ByActor';
-import { COMIC_SORTS, VIDEO_SORTS } from './sorts';
+import { COMIC_SORTS, SAVED_SORT, VIDEO_SORTS } from './sorts';
 
 /** `actor`: a row for each (of anime: each series), newest saved first in it. */
 type Order = MediaSort | 'actor';
 
-const SAVED: SortOption<Order> = { value: 'saved', label: 'Last saved' };
+const SAVED = SAVED_SORT as SortOption<Order>;
 const ACTOR: SortOption<Order> = { value: 'actor', label: 'By actor' };
 const SERIES: SortOption<Order> = { value: 'actor', label: 'By series' };
 
@@ -46,17 +46,21 @@ export function Collection({ of, top, empty, bottomInset, rail }: Props) {
   const gutter = useGutter();
   const { videoLayout, setVideoLayout, comicLayout, setComicLayout } = useSettings();
   const [sort, setSort] = useState<Order>(of.list ? 'saved' : 'recent');
+  const [way, setWay] = useState<SortOrder>();
   const [picked, setPicked] = useState<Part>('video');
   const grouped = sort === 'actor';
   const order = {
     sort: grouped ? 'saved' : sort,
+    order: grouped ? undefined : way,
     limit: grouped ? 200 : undefined, // all of them are needed: fewer round trips
   } as const;
   const videos = usePagedList({ ...of, kind: 'video', ...order });
   const anime = usePagedList({ ...of, kind: 'anime', ...order });
-  // Comics have no length and nobody in them.
-  const comicSort = sort === 'duration' || grouped ? (of.list ? 'saved' : 'recent') : sort;
-  const comics = usePagedList({ ...of, kind: 'comic', sort: comicSort });
+  // Comics have no length and nobody in them: theirs goes back to the list's own, its own way.
+  const fallback = sort === 'duration' || grouped;
+  const comicSort = fallback ? (of.list ? 'saved' : 'recent') : sort;
+  const comicWay = fallback ? undefined : way;
+  const comics = usePagedList({ ...of, kind: 'comic', sort: comicSort, order: comicWay });
   useRefetchOnReturn(videos.refetch);
   useRefetchOnReturn(anime.refetch);
   useRefetchOnReturn(comics.refetch);
@@ -99,7 +103,15 @@ export function Collection({ of, top, empty, bottomInset, rail }: Props) {
         </Text>
       )}
       <View style={styles.end}>
-        <SortMenu value={video ? sort : comicSort} options={sorts} onChange={setSort} />
+        <SortMenu
+          value={video ? sort : comicSort}
+          order={video ? way : comicWay}
+          options={sorts}
+          onChange={(s, o) => {
+            setSort(s);
+            setWay(o);
+          }}
+        />
         {!byActor && (
           <LayoutMenu
             value={video ? videoLayout : comicLayout}

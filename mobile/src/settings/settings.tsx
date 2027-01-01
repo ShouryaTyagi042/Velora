@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
-import type { MediaSort } from '@/api/media';
+import type { MediaSort, SortOrder } from '@/api/media';
 import { readJSON, writeJSON } from '@/storage';
 
 export type ReadingDirection = 'horizontal' | 'vertical';
@@ -14,9 +14,12 @@ type Settings = {
   setPreviewsEnabled: (on: boolean) => void;
   /** Videos, and the films on an actor's page. */
   librarySort: MediaSort;
-  setLibrarySort: (s: MediaSort) => void;
+  /** Unset: the sort's own way. */
+  librarySortOrder?: SortOrder;
+  setLibrarySort: (s: MediaSort, order?: SortOrder) => void;
   comicSort: MediaSort;
-  setComicSort: (s: MediaSort) => void;
+  comicSortOrder?: SortOrder;
+  setComicSort: (s: MediaSort, order?: SortOrder) => void;
   /** Videos, and the films on an actor's page. */
   videoLayout: LibraryLayout;
   setVideoLayout: (l: LibraryLayout) => void;
@@ -31,14 +34,16 @@ type Stored = {
   readingDirection?: ReadingDirection;
   previewsEnabled?: boolean;
   librarySort?: MediaSort;
+  librarySortOrder?: SortOrder;
   comicSort?: MediaSort;
+  comicSortOrder?: SortOrder;
   videoLayout?: LibraryLayout;
   comicLayout?: LibraryLayout;
 };
 
 /** App-wide preferences, persisted on the device. */
 export function SettingsProvider({ children }: { children: ReactNode }) {
-  const [stored, setStored] = useState<Required<Stored>>({
+  const [stored, setStored] = useState<Omit<Required<Stored>, 'librarySortOrder' | 'comicSortOrder'> & Stored>({
     readingDirection: 'horizontal',
     previewsEnabled: true,
     librarySort: 'recent',
@@ -66,9 +71,11 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       previewsEnabled: stored.previewsEnabled,
       setPreviewsEnabled: (on: boolean) => save({ previewsEnabled: on }),
       librarySort: stored.librarySort,
-      setLibrarySort: (s: MediaSort) => save({ librarySort: s }),
+      librarySortOrder: stored.librarySortOrder,
+      setLibrarySort: (s: MediaSort, order?: SortOrder) => save({ librarySort: s, librarySortOrder: order }),
       comicSort: stored.comicSort,
-      setComicSort: (s: MediaSort) => save({ comicSort: s }),
+      comicSortOrder: stored.comicSortOrder,
+      setComicSort: (s: MediaSort, order?: SortOrder) => save({ comicSort: s, comicSortOrder: order }),
       videoLayout: stored.videoLayout,
       setVideoLayout: (l: LibraryLayout) => save({ videoLayout: l }),
       comicLayout: stored.comicLayout,

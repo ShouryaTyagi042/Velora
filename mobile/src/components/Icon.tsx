@@ -40,6 +40,8 @@ const icons = {
   face: { ios: 'person.crop.square', android: 'account_box' },
   picture: { ios: 'photo', android: 'image' },
   sort: { ios: 'arrow.up.arrow.down', android: 'swap_vert' },
+  ascending: { ios: 'arrow.up', android: 'arrow_upward' },
+  descending: { ios: 'arrow.down', android: 'arrow_downward' },
   show: { ios: 'eye', android: 'visibility' },
   hide: { ios: 'eye.slash', android: 'visibility_off' },
   play: { ios: 'play.fill', android: 'play_arrow' },

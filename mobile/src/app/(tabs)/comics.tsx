@@ -30,8 +30,8 @@ export default function ComicsRoute() {
 function Comics() {
   const folder = useMediaFolder();
   const tabInset = useTabInset();
-  const { comicSort, setComicSort, comicLayout, setComicLayout } = useSettings();
-  const list = usePagedList({ kind: 'comic', sort: comicSort });
+  const { comicSort, comicSortOrder, setComicSort, comicLayout, setComicLayout } = useSettings();
+  const list = usePagedList({ kind: 'comic', sort: comicSort, order: comicSortOrder });
   const open = useAsync((signal) => getContinue({ signal }), []);
   useRefetchOnReturn(list.refetch);
   useRefetchOnReturn(open.refetch);
@@ -50,7 +50,7 @@ function Comics() {
             {rescan.status}
             {reading.length > 0 && <MediaCarousel title="Continue reading" items={reading} resume />}
             <SectionHeader title="All comics">
-              <SortMenu value={comicSort} options={COMIC_SORTS} onChange={setComicSort} />
+              <SortMenu value={comicSort} order={comicSortOrder} options={COMIC_SORTS} onChange={setComicSort} />
               <View style={styles.end}>
                 <LayoutMenu value={comicLayout} onChange={setComicLayout} />
               </View>

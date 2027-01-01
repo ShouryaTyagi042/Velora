@@ -61,6 +61,8 @@ export type Storyboard = {
 /** `total` counts every page and comes with the first one only. */
 export type MediaList = { items: Media[]; nextCursor?: string; total?: number };
 export type MediaSort = 'title' | 'recent' | 'duration' | 'played' | 'saved' | 'random';
+/** asc: A to Z, oldest, shortest, longest ago first. Unset: the sort's own, A to Z for titles and newest first for the rest. */
+export type SortOrder = 'asc' | 'desc';
 export type ListOptions = {
   kind?: ListKind;
   /** Or a series. */
@@ -71,13 +73,14 @@ export type ListOptions = {
   /** Part of a title, of an actor's name or of a tag. */
   q?: string;
   sort?: MediaSort;
+  order?: SortOrder;
   limit?: number;
   after?: string;
 };
 
 export const listMedia = (o: ListOptions = {}, r?: RequestOptions) =>
   getJSON<MediaList>(
-    `/api/media${query({ kind: o.kind, actor: o.actor, tag: o.tag, list: o.list, q: o.q, sort: o.sort, limit: o.limit, after: o.after })}`,
+    `/api/media${query({ kind: o.kind, actor: o.actor, tag: o.tag, list: o.list, q: o.q, sort: o.sort, order: o.order, limit: o.limit, after: o.after })}`,
     r,
   );
 

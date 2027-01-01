@@ -13,6 +13,10 @@ say what to do.
 
 ### Added
 
+- **Sorting either way**, as in a music app's playlists: an arrow beside the sort turns it around,
+  and choosing the sort already chosen does too. Videos, comics, an actor's or series' page,
+  Favourites, Watch later, tags and the Actors tab. The direction of Videos and Comics is kept with
+  their sort. "Longest first" is now Length, "Most videos" Videos, "Last saved" Recently saved.
 - API: `GET /api/media` takes `order=asc|desc`, which turns any sort but `random` around, the id that
   breaks ties with it too, so pages follow on either way. Left out, the order is as before: titles A
   to Z, everything else newest, longest, latest or last saved first. No schema change.

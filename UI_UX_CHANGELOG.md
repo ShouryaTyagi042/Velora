@@ -53,6 +53,7 @@ Where it disagrees with the sections below, this one is current.
 | Reader, Down: pages run on as one strip, each as wide as the screen, with the page above and below touching it, like a PDF reader | Asked for. One page to a screen left black bands above and below |
 | Reader: motion, a Play button that turns a page every 1 to 4 seconds, set on a slider beside it by half seconds, with previous and next either side. It stops at the last page, and waits while zoomed or scrubbing | Asked for |
 | Reader: Sideways / Down moved from the top bar to the start of the motion row | Asked for |
+| Sorting can be turned around, as in a music app's playlists: an arrow beside the sort turns it, and in the sheet choosing the sort already chosen does too. The sheet says which way it runs (A to Z, Newest first, Shortest first…). Videos, comics, an actor's page, Favourites / Watch later, tags and the Actors tab | Asked for. "Longest first" is now Length, "Most videos" Videos, "Last saved" Recently saved, since either way is now possible. The wheel of letters shows only for names A to Z |
 | Over a hundred actors: a find field on Actors, a Recently added order, twenty at most on Search | A wheel finds a letter, not a name, and a row of a hundred cards is never scrolled to its end |
 | Layout button beside sorting: Grid, Large, List | Asked for: two to a row, one to a row, titles with small pictures |
 

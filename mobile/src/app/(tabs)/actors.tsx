@@ -14,7 +14,7 @@ import { ErrorView } from '@/components/ErrorView';
 import { Screen } from '@/components/Screen';
 import { SearchInput } from '@/components/SearchInput';
 import { CardGridSkeleton } from '@/components/Skeleton';
-import { SortMenu, type SortOption } from '@/components/SortMenu';
+import { naturalOrder, SortMenu, type SortOption, type SortOrder } from '@/components/SortMenu';
 import { TextTabs } from '@/components/TextTabs';
 import { useActive } from '@/hooks/useActive';
 import { MAX_LIVE, useActorClips } from '@/hooks/useActorClips';
@@ -27,12 +27,12 @@ import type { ActorOrder } from '@/nav';
 import { fill, motion, space, useColors, useGrid, useGutter, useReduceMotion, useTabInset } from '@/theme/theme';
 
 const ORDERS: SortOption<ActorOrder>[] = [
-  { value: 'name', label: 'Name' },
-  { value: 'count', label: 'Most videos' },
-  { value: 'recent', label: 'Recently added' },
+  { value: 'name', label: 'Name', ways: { asc: 'A to Z', desc: 'Z to A' } },
+  { value: 'count', label: 'Videos', ways: { asc: 'Fewest first', desc: 'Most first' }, natural: 'desc' },
+  { value: 'recent', label: 'Recently added', ways: { asc: 'Oldest first', desc: 'Newest first' }, natural: 'desc' },
 ];
 
-const SERIES_ORDERS = ORDERS.map((o) => (o.value === 'count' ? { ...o, label: 'Most episodes' } : o));
+const SERIES_ORDERS = ORDERS.map((o) => (o.value === 'count' ? { ...o, label: 'Episodes' } : o));
 
 /** With fewer, they are all a flick away. */
 const FIND_FROM = 12;
@@ -48,13 +48,15 @@ const REST_MS = 120;
  */
 export default function ActorsTab() {
   // In the address, so that Home can lead to the newest, and to the series.
-  const params = useLocalSearchParams<{ order?: ActorOrder; of?: Filing }>();
-  const order = ORDERS.find((o) => o.value === params.order)?.value ?? 'name';
+  const params = useLocalSearchParams<{ order?: ActorOrder; of?: Filing; way?: SortOrder }>();
+  const chosen = ORDERS.find((o) => o.value === params.order);
+  const order = chosen?.value ?? 'name';
+  const way = params.way === 'asc' || params.way === 'desc' ? params.way : naturalOrder(chosen ?? ORDERS[0]);
   const filing = params.of === 'series' ? 'series' : 'actor';
-  return <Library key={filing} filing={filing} order={order} />;
+  return <Library key={filing} filing={filing} order={order} way={way} />;
 }
 
-function Library({ filing, order }: { filing: Filing; order: ActorOrder }) {
+function Library({ filing, order, way }: { filing: Filing; order: ActorOrder; way: SortOrder }) {
   const words = WORDS[filing];
   // The switch between the two is there when there is anime to switch to.
   const { actors: series } = useActors('series');
@@ -66,7 +68,7 @@ function Library({ filing, order }: { filing: Filing; order: ActorOrder }) {
     refetch();
     refetchClips();
   });
-  const setOrder = (next: ActorOrder) => router.setParams({ order: next });
+  const setOrder = (next: ActorOrder, nextWay: SortOrder) => router.setParams({ order: next, way: nextWay });
   const [find, setFind] = useState('');
   const finding = find.trim() !== '';
   const total = actors?.length ?? 0;
@@ -74,8 +76,10 @@ function Library({ filing, order }: { filing: Filing; order: ActorOrder }) {
   const letters = [...new Set(people.map((a) => letterOf(a.name)))];
   if (order === 'count') people.sort((a, b) => b.videoCount - a.videoCount);
   if (order === 'recent') people.sort((a, b) => (b.addedAt ?? '').localeCompare(a.addedAt ?? ''));
+  // Each sort above runs its natural way; the other way is the same list turned around.
+  if (way !== naturalOrder(ORDERS.find((o) => o.value === order))) people.reverse();
   // Letters lead nowhere in a list that isn't in their order.
-  const lettered = order === 'name' && !finding && letters.length > 1;
+  const lettered = order === 'name' && way === 'asc' && !finding && letters.length > 1;
 
   const gutter = useGutter();
   const end = lettered ? WHEEL_WIDTH : gutter;
@@ -203,6 +207,7 @@ function Library({ filing, order }: { filing: Filing; order: ActorOrder }) {
                   <View style={[styles.bar, { paddingLeft: gutter, paddingRight: end - space.lg }]}>
                     <SortMenu
                       value={order}
+                      order={way}
                       options={filing === 'series' ? SERIES_ORDERS : ORDERS}
                       onChange={setOrder}
                     />

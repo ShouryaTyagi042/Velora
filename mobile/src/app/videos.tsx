@@ -37,14 +37,14 @@ function Videos({ filing }: { filing: Filing }) {
   const gutter = useGutter();
   const c = useColors();
   const insets = useSafeAreaInsets();
-  const { librarySort, setLibrarySort, videoLayout, setVideoLayout } = useSettings();
-  const list = usePagedList({ kind: words.kind, sort: librarySort });
+  const { librarySort, librarySortOrder, setLibrarySort, videoLayout, setVideoLayout } = useSettings();
+  const list = usePagedList({ kind: words.kind, sort: librarySort, order: librarySortOrder });
   useRefetchOnReturn(list.refetch);
   const rescan = useRescan(list.refetch);
   return (
     <View style={[styles.page, { backgroundColor: c.bg }]}>
       <View style={[styles.bar, { paddingLeft: gutter, paddingRight: gutter - space.md }]}>
-        <SortMenu value={librarySort} options={VIDEO_SORTS} onChange={setLibrarySort} />
+        <SortMenu value={librarySort} order={librarySortOrder} options={VIDEO_SORTS} onChange={setLibrarySort} />
         <View style={styles.end}>
           {!!list.total && (
             <Text variant="meta" muted>

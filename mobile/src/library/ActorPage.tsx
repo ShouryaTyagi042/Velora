@@ -15,7 +15,7 @@ import { useActors } from '@/hooks/useActors';
 import { useCover } from '@/hooks/useCover';
 import { usePagedList } from '@/hooks/usePagedList';
 import { useRefetchOnReturn } from '@/hooks/useRefetchOnReturn';
-import type { MediaSort } from '@/api/media';
+import type { MediaSort, SortOrder } from '@/api/media';
 import { WORDS, type Filing } from '@/library/kinds';
 import { VIDEO_SORTS } from '@/library/sorts';
 import { LiveScreen } from '@/live/Live';
@@ -40,14 +40,17 @@ function Page({ name, filing }: Props) {
   const c = useColors();
   const gutter = useGutter();
   const insets = useSafeAreaInsets();
-  const { librarySort, setLibrarySort: setSort, videoLayout, setVideoLayout } = useSettings();
+  const { librarySort, librarySortOrder, setLibrarySort, videoLayout, setVideoLayout } = useSettings();
   // Episodes are watched in order; which other videos come first is the user's own habit.
-  const [episodeSort, setEpisodeSort] = useState<MediaSort>('title');
-  const [sort, chooseSort] =
-    filing === 'series' ? ([episodeSort, setEpisodeSort] as const) : ([librarySort, setSort] as const);
+  const [episodes, setEpisodes] = useState<{ sort: MediaSort; order?: SortOrder }>({ sort: 'title' });
+  const series = filing === 'series';
+  const sort = series ? episodes.sort : librarySort;
+  const order = series ? episodes.order : librarySortOrder;
+  const chooseSort = (s: MediaSort, o: SortOrder) =>
+    series ? setEpisodes({ sort: s, order: o }) : setLibrarySort(s, o);
   const people = useActors(filing);
   const [choosing, setChoosing] = useState(false);
-  const list = usePagedList({ kind: words.kind, actor: name, sort });
+  const list = usePagedList({ kind: words.kind, actor: name, sort, order });
   useRefetchOnReturn(list.refetch);
   const actor = people.actors?.find((a) => a.name === name) ?? {
     name,
@@ -89,7 +92,7 @@ function Page({ name, filing }: Props) {
             </View>
             {(list.total ?? 0) > 1 && (
               <View style={[styles.bar, { paddingLeft: gutter, paddingRight: gutter - space.md }]}>
-                <SortMenu value={sort} options={VIDEO_SORTS} onChange={chooseSort} />
+                <SortMenu value={sort} order={order} options={VIDEO_SORTS} onChange={chooseSort} />
                 <LayoutMenu
                   value={videoLayout}
                   onChange={(to) => {
