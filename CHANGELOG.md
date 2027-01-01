@@ -17,6 +17,11 @@ say what to do.
   goes to the film before by the same actor, or the episode before. `p` on a keyboard.
 - Cards show a heart and a bookmark in the top corner when the item is on Favourites or Watch later,
   and change the moment it is put on or taken off.
+- An actor's or series' page: the button at the top right is now their own picture, in a 64-point
+  circle (the icon was 22). It opens their profile: the picture large, how many videos or episodes,
+  rows of what of theirs is on Favourites and on Watch later (last saved first, with how many), and
+  "Change cover video", which the button used to do alone. `GET /api/media?actor=&list=&sort=saved`
+  serves the rows; no server change.
 - Libraries: once the bar with the layout button has scrolled away, the same button floats in the
   bottom corner, so Grid, Large or List can be changed without scrolling back up.
 - **Sorting either way**, as in a music app's playlists: an arrow beside the sort turns it around,

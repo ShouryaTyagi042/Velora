@@ -6,6 +6,7 @@ import type { Media } from '@/api/media';
 import { playVideo, readComic } from '@/nav';
 import { fadeInto, hitTarget, palette, radius, scrim, space, useColors, useGutter, useWide } from '@/theme/theme';
 
+import { Icon } from './Icon';
 import { IconButton } from './IconButton';
 import { MediaLoop } from './MediaLoop';
 import { MetaRow } from './MetaRow';
@@ -75,8 +76,33 @@ export function CoverHero({ title, facts = [], from, playing, picture, upright }
 }
 
 /** Top right on such a page: choose another video for it. */
-export function CoverButton({ label, onPress }: { label: string; onPress: () => void }) {
+const AVATAR = 64;
+
+/** Top right over a cover: chooses what plays there. With a picture of its own it is that, larger. */
+export function CoverButton({
+  label,
+  onPress,
+  picture,
+}: {
+  label: string;
+  onPress: () => void;
+  /** Drawn in a circle in place of the icon, e.g. the actor's own picture. */
+  picture?: (style: StyleProp<ViewStyle>) => ReactNode;
+}) {
   const insets = useSafeAreaInsets();
+  if (picture)
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        onPress={onPress}
+        style={({ pressed }) => [styles.avatarButton, { top: insets.top + space.sm, opacity: pressed ? 0.7 : 1 }]}>
+        {picture(styles.avatar)}
+        <View style={styles.avatarBadge} pointerEvents="none">
+          <Icon name="picture" size="sm" color={palette.dark.text} />
+        </View>
+      </Pressable>
+    );
   return (
     <View style={[styles.button, { top: insets.top + space.sm }]}>
       <IconButton icon="picture" label={label} onPress={onPress} color={palette.dark.text} />
@@ -86,6 +112,26 @@ export function CoverButton({ label, onPress }: { label: string; onPress: () => 
 
 const styles = StyleSheet.create({
   button: { position: 'absolute', right: space.md, borderRadius: radius.pill, backgroundColor: scrim.badge },
+  avatarButton: { position: 'absolute', right: space.md },
+  // Larger than the icon it replaces, ringed so it stands off any cover.
+  avatar: {
+    width: AVATAR,
+    height: AVATAR,
+    borderRadius: AVATAR / 2,
+    borderWidth: 2,
+    borderColor: palette.dark.text,
+  },
+  avatarBadge: {
+    position: 'absolute',
+    right: -2,
+    bottom: -2,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: scrim.badge,
+  },
   across: { width: '100%', aspectRatio: 1.1, borderRadius: 0 },
   fade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '55%' },
   over: { position: 'absolute', left: 0, right: 0, bottom: 0 },

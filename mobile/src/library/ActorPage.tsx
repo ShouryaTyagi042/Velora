@@ -24,6 +24,8 @@ import { close } from '@/nav';
 import { useSettings } from '@/settings/settings';
 import { space, useColors, useGutter } from '@/theme/theme';
 
+import { ActorProfile } from './ActorProfile';
+
 type Props = { name: string; filing: Filing };
 
 /** Someone, or a series: their picture, playing, and every video there is of them. */
@@ -50,6 +52,7 @@ function Page({ name, filing }: Props) {
     series ? setEpisodes({ sort: s, order: o }) : setLibrarySort(s, o);
   const people = useActors(filing);
   const [choosing, setChoosing] = useState(false);
+  const [profile, setProfile] = useState(false);
   const list = usePagedList({ kind: words.kind, actor: name, sort, order });
   useRefetchOnReturn(list.refetch);
   const actor = people.actors?.find((a) => a.name === name) ?? {
@@ -59,7 +62,7 @@ function Page({ name, filing }: Props) {
     series: filing === 'series',
   };
   const { from, film } = useCover(actor.portrait);
-  const top = useTopPicture(film, choosing);
+  const top = useTopPicture(film, choosing || profile);
   return (
     <View style={[styles.page, { backgroundColor: c.bg }]}>
       <MediaGrid
@@ -124,7 +127,24 @@ function Page({ name, filing }: Props) {
         }
       />
       <BackButton />
-      {actor.videoCount > 0 && <CoverButton label={`Choose the video for ${name}`} onPress={() => setChoosing(true)} />}
+      {actor.videoCount > 0 && (
+        <CoverButton
+          label={`${name}: Favourites, Watch later and the cover video`}
+          onPress={() => setProfile(true)}
+          picture={(style) => <ActorPortrait actor={actor} size="tile" style={style} />}
+        />
+      )}
+      {profile && (
+        <ActorProfile
+          actor={actor}
+          filing={filing}
+          onChooseCover={() => {
+            setProfile(false);
+            setChoosing(true);
+          }}
+          onClose={() => setProfile(false)}
+        />
+      )}
       {choosing && <PortraitSheet actor={actor} onChange={people.refetch} onClose={() => setChoosing(false)} />}
     </View>
   );
