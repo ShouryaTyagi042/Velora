@@ -25,6 +25,8 @@ type Props = {
   onZoomChange: (zoomed: boolean) => void;
   onTap: () => void;
   label: string;
+  /** The page's height over its width, once the picture has loaded. */
+  onRatio?: (uri: string, ratio: number) => void;
 };
 
 function clamp(v: number, lo: number, hi: number) {
@@ -33,7 +35,7 @@ function clamp(v: number, lo: number, hi: number) {
 }
 
 /** One page: pinch to zoom, pan while zoomed, double-tap to zoom in or out, single tap toggles the UI. */
-function ComicPageImpl({ uri, width, height, onZoomChange, onTap, label }: Props) {
+function ComicPageImpl({ uri, width, height, onZoomChange, onTap, label, onRatio }: Props) {
   const scale = useSharedValue(1);
   const savedScale = useSharedValue(1);
   const tx = useSharedValue(0);
@@ -88,6 +90,8 @@ function ComicPageImpl({ uri, width, height, onZoomChange, onTap, label }: Props
 
   const pan = usePanGesture({
     minPointers: 1,
+    // Only while zoomed: otherwise it would take every swipe from the list, and pages would never turn.
+    enabled: zoomed,
     onUpdate: (e) => {
       'worklet';
       if (!zoomed.value) return;
@@ -148,6 +152,7 @@ function ComicPageImpl({ uri, width, height, onZoomChange, onTap, label }: Props
           cachePolicy="disk"
           recyclingKey={uri}
           transition={0}
+          onLoad={onRatio && ((e) => e.source.width > 0 && onRatio(uri, e.source.height / e.source.width))}
         />
       </Animated.View>
     </GestureDetector>

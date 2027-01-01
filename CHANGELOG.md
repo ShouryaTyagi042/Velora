@@ -13,6 +13,10 @@ say what to do.
 
 ### Added
 
+- Reader: **motion** plays the pages by themselves, one every 1 to 4 seconds as set on a slider, with
+  previous and next either side; it stops at the last page and waits while zoomed or scrubbing.
+  Down is now one strip of pages as wide as the screen, touching, as in a PDF reader. The
+  Sideways / Down button moved from the top bar to the row of motion controls.
 - Comics: holding a comic shows its cover and 18 of its pages large over the screen, turning; Read
   opens it at the page showing. Comic cards turn their pages twice as fast. Cards, the held view
   and Shorts all pick their pages as a film's clips are picked: from the start, more from the
@@ -179,6 +183,8 @@ say what to do.
 
 ### Fixed
 
+- Reader: swiping turned no pages, sideways or down. Each page's drag, there to move a zoomed page,
+  took every swipe; it now listens only while zoomed.
 - Home: showing another film, at the top or under "Something to watch", stood still on a picture before
   it played. The film before now plays on until the new one moves, and one fades into the other.
 - iPhone, sideways: the player's controls could end up under the notch. The player now measures the

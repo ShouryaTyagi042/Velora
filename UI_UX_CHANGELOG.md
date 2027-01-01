@@ -49,6 +49,10 @@ Where it disagrees with the sections below, this one is current.
 | Comic cards turn their pages twice as fast, every 1.8 seconds with a shorter fade | Asked for |
 | Comics everywhere show pages the way films show clips: a few from the start, more from the middle, a few from the end. Shorts show 15 pages (was 6), one every 2 seconds; holding a comic shows its cover and 18 pages (was 12); cards its cover and 6 | Asked for. Six pages in a row from one place said little about the comic |
 | Holding a comic opens its first twelve pages large over the screen, turning every 1.5 seconds; Read opens it at the page showing, a tap anywhere closes it | Asked for. Comics had nothing to hold for; films have their montage |
+| Reader: swiping turns pages again, sideways and down | Reported. Each page's drag for moving a zoomed page took every swipe, zoomed or not; it now only listens while zoomed |
+| Reader, Down: pages run on as one strip, each as wide as the screen, with the page above and below touching it, like a PDF reader | Asked for. One page to a screen left black bands above and below |
+| Reader: motion, a Play button that turns a page every 1 to 4 seconds, set on a slider beside it by half seconds, with previous and next either side. It stops at the last page, and waits while zoomed or scrubbing | Asked for |
+| Reader: Sideways / Down moved from the top bar to the start of the motion row | Asked for |
 | Over a hundred actors: a find field on Actors, a Recently added order, twenty at most on Search | A wheel finds a letter, not a name, and a row of a hundred cards is never scrolled to its end |
 | Layout button beside sorting: Grid, Large, List | Asked for: two to a row, one to a row, titles with small pictures |
 
