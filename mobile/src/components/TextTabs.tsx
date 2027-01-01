@@ -3,11 +3,12 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import { haptic } from '@/haptics';
-import { hitTarget, space, typography, useColors, useReduceMotion } from '@/theme/theme';
+import { hitTarget, radius, scrim, space, typography, useColors, useReduceMotion } from '@/theme/theme';
 
 import { Text } from './Text';
 
-export type TextTab<T extends string> = { value: T; label: string };
+/** `count`: how many it holds, shown beside the word in a pill of its own. */
+export type TextTab<T extends string> = { value: T; label: string; count?: number };
 
 type Props<T extends string> = {
   tabs: TextTab<T>[];
@@ -23,6 +24,13 @@ const LINE = 2;
 const GAP = 3;
 /** Where the line sits: under the word, the pair centred in the touch target. */
 const LINE_TOP = (hitTarget - (typography.label.lineHeight + GAP + LINE)) / 2 + typography.label.lineHeight + GAP;
+
+/** 1234 as 1.2k: a count is read at a glance. */
+function short(n: number): string {
+  if (n < 1000) return String(n);
+  const k = n / 1000;
+  return `${k < 10 ? k.toFixed(1).replace(/\.0$/, '') : Math.round(k)}k`;
+}
 
 /**
  * Parts of a page as words in a row, the current one underlined. The line slides from one to the
@@ -77,6 +85,7 @@ export function TextTabs<T extends string>({ tabs, value, from, onChange, color 
           <Pressable
             key={t.value}
             accessibilityRole="tab"
+            accessibilityLabel={t.count === undefined ? t.label : `${t.label}, ${t.count}`}
             aria-selected={on}
             onLayout={(e) => {
               const { x, width } = e.nativeEvent.layout;
@@ -90,9 +99,28 @@ export function TextTabs<T extends string>({ tabs, value, from, onChange, color 
               onChange(t.value);
             }}
             style={({ pressed }) => [styles.tab, { opacity: pressed ? 0.6 : 1 }]}>
-            <Text variant="label" color={tint}>
-              {t.label}
-            </Text>
+            <View style={styles.words}>
+              <Text variant="label" color={tint}>
+                {t.label}
+              </Text>
+              {t.count !== undefined && (
+                <View
+                  style={[
+                    styles.count,
+                    {
+                      backgroundColor: color ? scrim.badge : on ? c.accent : c.surfaceAlt,
+                    },
+                  ]}>
+                  <Text
+                    variant="caption"
+                    color={color ?? (on ? c.accentText : c.textMuted)}
+                    style={styles.number}
+                    accessible={false}>
+                    {short(t.count)}
+                  </Text>
+                </View>
+              )}
+            </View>
             <View style={styles.space} />
           </Pressable>
         );
@@ -109,6 +137,16 @@ const styles = StyleSheet.create({
   scroll: { flexGrow: 0, flexShrink: 1 },
   row: { gap: space.lg },
   tab: { height: hitTarget, justifyContent: 'center', gap: GAP },
+  words: { flexDirection: 'row', alignItems: 'center', gap: space.xs + 2 },
+  count: {
+    minWidth: 20,
+    height: 18,
+    paddingHorizontal: 6,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  number: { fontSize: 11, lineHeight: 14, fontVariant: ['tabular-nums'] },
   space: { height: LINE },
   line: { position: 'absolute', left: 0, height: LINE, borderRadius: LINE / 2 },
 });

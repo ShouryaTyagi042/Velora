@@ -183,6 +183,9 @@ say what to do.
   tick (tags, names) shows an empty circle until it is ticked. The small ticks on pictures are bold.
 - Tabs: the line under the current tab slides to the next one. On Home it also slides between For
   you, Favourites, Watch later and Tags, and the page comes in from the side its tab is on.
+- Favourites and Watch later: the count of each kind sits in a pill beside "Videos", "Anime" or
+  "Comics" instead of reading as part of the name ("Videos 5"). Counts of 1,000 or more are short
+  (1.2k).
 - Actors tab: the list is sorted and cut into letters once per change of actors, search or order,
   not on every render, and the letter keys are worked out once per actor rather than per
   comparison. Same order as before.

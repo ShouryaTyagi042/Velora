@@ -14,6 +14,7 @@ Where it disagrees with the sections below, this one is current.
 | Shuffle turns once around when pressed; play/pause and other changing icons zoom in | The new pick reads as rolled, and the new state as new |
 | Chosen rows show a filled, circled tick that springs in; boxes to tick show an empty circle | A thin tick was easy to miss, and a list of boxes didn't look tickable |
 | The line under the current tab slides to the next; Home's pages come in from their tab's side | The place you went to is where the line went |
+| Counts in pills beside Videos, Anime, Comics | "Videos 5" read as the tab's name |
 | Coming back from the player keeps a long list as long as it was | It fell back to one page when the first page had changed, and the scroll position with it |
 | Home's comic rows (Favourite comics, Read later) fill even with many saved videos | They shared one page of 24 with the video rows |
 | Tab pages end above the tab bar | It covered the last row: iOS only makes room by itself when a list is the first thing on the page |

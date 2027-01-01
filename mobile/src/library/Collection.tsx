@@ -102,7 +102,7 @@ export function Collection({ of, top, empty, bottomInset, rail }: Props) {
             setPicked(k);
             top?.toTop(); // another grid starts from the top
           }}
-          tabs={parts.map((p) => ({ value: p.value, label: `${p.label} ${lists[p.value].total}` }))}
+          tabs={parts.map((p) => ({ value: p.value, label: p.label, count: lists[p.value].total }))}
         />
       ) : (
         <Text variant="meta" muted>
