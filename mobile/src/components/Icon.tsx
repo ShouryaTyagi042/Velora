@@ -16,6 +16,7 @@ const icons = {
   home: { ios: 'house.fill', android: 'home' },
   shorts: { ios: 'play.rectangle.on.rectangle', android: 'smart_display' },
   next: { ios: 'forward.end.fill', android: 'skip_next' },
+  previousTrack: { ios: 'backward.end.fill', android: 'skip_previous' },
   replay: { ios: 'arrow.counterclockwise', android: 'replay' },
   options: { ios: 'slider.horizontal.3', android: 'tune' },
   rotate: { ios: 'rotate.right', android: 'screen_rotation' },

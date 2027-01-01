@@ -43,6 +43,8 @@ import type { Fullscreen } from './useFullscreen';
 
 const HIDE_AFTER_MS = 3000;
 export const SKIP_S = 10;
+/** Back, this far into a film or more, starts it again instead of going to the one before. */
+const RESTART_S = 3;
 const web = Platform.OS === 'web';
 // The player is always on black, whatever the system theme.
 const c = palette.dark;
@@ -66,6 +68,8 @@ type Props = {
   media: Media;
   /** Seconds. */
   start: number;
+  /** The film or episode before this one, and after it. */
+  previous?: Media;
   next?: Media;
   onRetry: (at: number) => void;
   tuning: Tuning;
@@ -73,7 +77,7 @@ type Props = {
   full: Fullscreen;
 };
 
-export function Player({ media, start, next, onRetry, tuning, onTune, full }: Props) {
+export function Player({ media, start, previous, next, onRetry, tuning, onTune, full }: Props) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const player = useVideoPlayer(authedSource(streamUrl(media.id)), (p) => {
@@ -205,6 +209,12 @@ export function Player({ media, start, next, onRetry, tuning, onTune, full }: Pr
   const [remaining, setRemaining] = useState(false);
 
   const playNext = () => next && router.setParams({ id: next.id, at: undefined });
+  // As a music player's back button: a few seconds in, it starts this one again; at its start, the one before.
+  const playPrevious = () => {
+    haptic.tap();
+    if (s.currentTime > RESTART_S || !previous) seek(0);
+    else router.setParams({ id: previous.id, at: undefined });
+  };
 
   useKeys((key) => {
     if (s.status === 'error') return false;
@@ -225,6 +235,7 @@ export function Player({ media, start, next, onRetry, tuning, onTune, full }: Pr
     else if (key === 'm') changeSound(sound.volume, !sound.muted);
     else if (key === 'f') full.toggle();
     else if (key === 'n' && next) playNext();
+    else if (key === 'p') playPrevious();
     else if (/^[0-9]$/.test(key)) seek((duration * Number(key)) / 10);
     else {
       if (key === 'Tab') touch(); // hidden controls can't take the focus
@@ -411,6 +422,14 @@ export function Player({ media, start, next, onRetry, tuning, onTune, full }: Pr
                 </>
               )}
               <View style={styles.flex} pointerEvents="none" />
+              {(previous || next) && (
+                <IconButton
+                  icon="previousTrack"
+                  label={previous && s.currentTime <= RESTART_S ? `Previous: ${previous.title}` : 'Back to the start'}
+                  onPress={playPrevious}
+                  color={c.text}
+                />
+              )}
               {next && !ended && (
                 <IconButton icon="next" label={`Next: ${next.title}`} onPress={playNext} color={c.text} />
               )}

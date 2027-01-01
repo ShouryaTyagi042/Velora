@@ -17,11 +17,17 @@ import { palette } from '@/theme/theme';
 
 const c = palette.dark;
 
-/** The next film by the same actor, or episode of the series, in title order; undefined after the last. */
-async function findNext(m: Media, signal: AbortSignal): Promise<Media | undefined> {
+/**
+ * The films either side of this one by the same actor, or episodes of the series, in title order;
+ * undefined before the first and after the last.
+ */
+type Neighbours = { previous?: Media; next?: Media };
+
+async function findNeighbours(m: Media, signal: AbortSignal): Promise<Neighbours> {
   const actor = m.actors?.[0]?.name;
-  if (!actor) return undefined;
+  if (!actor) return {};
   let past = false;
+  let previous: Media | undefined;
   let after: string | undefined;
   do {
     const page = await listMedia(
@@ -29,12 +35,14 @@ async function findNext(m: Media, signal: AbortSignal): Promise<Media | undefine
       { signal },
     );
     for (const x of page.items) {
-      if (past && !x.unreadable) return x;
-      past ||= x.id === m.id;
+      if (x.id === m.id) past = true;
+      else if (x.unreadable) continue;
+      else if (past) return { previous, next: x };
+      else previous = x;
     }
     after = page.nextCursor;
   } while (after);
-  return undefined;
+  return past ? { previous } : {};
 }
 
 /**
@@ -66,7 +74,10 @@ function Film() {
   );
   const data = state.data?.media.id === id ? state.data : undefined;
   // Not worth delaying or failing the film for.
-  const next = useAsync(async (signal) => (data ? findNext(data.media, signal) : undefined), [data?.media.id]);
+  const near = useAsync(
+    async (signal) => (data ? findNeighbours(data.media, signal) : ({} as Neighbours)),
+    [data?.media.id],
+  );
   // A retry remounts the player at the position it failed at.
   const [retry, setRetry] = useState<{ id: string; n: number; start: number }>();
 
@@ -90,7 +101,8 @@ function Film() {
         key={`${id}:${again?.n ?? 0}`}
         media={data.media}
         start={again?.start ?? data.start}
-        next={next.state.data}
+        previous={near.state.data?.previous}
+        next={near.state.data?.next}
         tuning={tuning}
         onTune={setTuning}
         full={full}

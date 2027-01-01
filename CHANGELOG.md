@@ -13,6 +13,8 @@ say what to do.
 
 ### Added
 
+- Player: a back button beside Next. A few seconds into a film it starts it again; at its start it
+  goes to the film before by the same actor, or the episode before. `p` on a keyboard.
 - Libraries: once the bar with the layout button has scrolled away, the same button floats in the
   bottom corner, so Grid, Large or List can be changed without scrolling back up.
 - **Sorting either way**, as in a music app's playlists: an arrow beside the sort turns it around,
